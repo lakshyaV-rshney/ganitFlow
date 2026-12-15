@@ -182,7 +182,13 @@ class TestManimDryRunAndAPI(unittest.TestCase):
         self.assertIn("ganitFlow", index_res.text)
         self.assertIn("eta-pill", index_res.text)
         self.assertIn("lang-chips", index_res.text)
+        self.assertIn("settings-modal", index_res.text)
         self.assertEqual(client.get("/favicon.ico").status_code, 200)
+
+        settings_res = client.get("/api/settings")
+        self.assertEqual(settings_res.status_code, 200)
+        self.assertIn("env_path", settings_res.json())
+        self.assertIn("ollama_model", settings_res.json())
 
         # Create a temporary dummy lesson folder and verify DELETE /api/lessons/{id} removes it safely
         dummy_id = "unit-test-temp-delete"
@@ -209,6 +215,40 @@ class TestManimDryRunAndAPI(unittest.TestCase):
         self.assertEqual(math_to_spoken("Area is (1/2)ab"), "Area is one half times a times b")
         self.assertEqual(math_to_spoken("a^2 + b^2 = c^2"), "a squared plus b squared equals c squared")
         self.assertIn("is at", math_to_spoken("The box is at rest as we check."))
+
+    def test_local_env_settings_roundtrip_and_masking(self):
+        import os
+        from app.config import get_settings_snapshot, update_local_env
+
+        orig_gem = os.environ.get("GEMINI_API_KEY")
+        orig_gem1 = os.environ.get("GEMINI_API_KEY_1")
+        try:
+            with tempfile.TemporaryDirectory() as tmp_str:
+                tmp_env = Path(tmp_str) / ".env"
+                snap = update_local_env(
+                    gemini_keys="AIzaSyTestKey123456, AIzaSySecondKey9876",
+                    env_path=tmp_env,
+                )
+                self.assertTrue(snap["gemini_configured"])
+                self.assertEqual(snap["gemini_count"], 2)
+                self.assertTrue(all("••••" in m for m in snap["gemini_masked"]))
+                self.assertNotIn("AIzaSyTestKey123456", str(snap))
+                content = tmp_env.read_text(encoding="utf-8")
+                self.assertIn("GEMINI_API_KEY", content)
+                self.assertIn("GEMINI_API_KEY_1", content)
+
+                cleared = update_local_env(clear_gemini=True, env_path=tmp_env)
+                self.assertFalse(cleared["gemini_configured"])
+                self.assertEqual(get_settings_snapshot(tmp_env)["gemini_count"], 0)
+        finally:
+            if orig_gem is None:
+                os.environ.pop("GEMINI_API_KEY", None)
+            else:
+                os.environ["GEMINI_API_KEY"] = orig_gem
+            if orig_gem1 is None:
+                os.environ.pop("GEMINI_API_KEY_1", None)
+            else:
+                os.environ["GEMINI_API_KEY_1"] = orig_gem1
 
 
 if __name__ == "__main__":

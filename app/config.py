@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-from dotenv import load_dotenv
+from dotenv import load_dotenv, set_key, unset_key
 
 APP_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = APP_DIR.parent
@@ -96,3 +97,100 @@ def find_ffmpeg() -> str:
 def ensure_dirs() -> None:
     LESSONS_DIR.mkdir(parents=True, exist_ok=True)
     TEMP_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _mask_secret(value: str) -> str:
+    s = value.strip()
+    if len(s) <= 8:
+        return "••••"
+    return f"{s[:4]}••••{s[-4:]}"
+
+
+def get_settings_snapshot(env_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Return non-secret configuration and masked key previews for the settings UI."""
+    target = env_path or _LOCAL_ENV
+    gemini_keys = load_gemini_keys()
+    hf_tokens = load_hf_tokens()
+    return {
+        "env_path": str(target),
+        "env_exists": target.exists(),
+        "ollama_base_url": get_ollama_base_url(),
+        "ollama_model": get_ollama_model(),
+        "hf_model": get_hf_model(),
+        "gemini_configured": bool(gemini_keys),
+        "gemini_count": len(gemini_keys),
+        "gemini_masked": [_mask_secret(v) for _, v in gemini_keys],
+        "hf_configured": bool(hf_tokens),
+        "hf_count": len(hf_tokens),
+        "hf_masked": [_mask_secret(v) for _, v in hf_tokens],
+    }
+
+
+def _apply_key_group(
+    target: Path,
+    slot_names: List[str],
+    raw_value: Optional[str],
+    clear: bool,
+) -> None:
+    if clear:
+        for name in slot_names:
+            unset_key(str(target), name)
+            os.environ.pop(name, None)
+        return
+    if raw_value is None:
+        return
+    tokens = [t.strip() for t in re.split(r"[\r\n,]+", raw_value) if t.strip()]
+    if not tokens:
+        return
+    for idx, name in enumerate(slot_names):
+        if idx < len(tokens):
+            set_key(str(target), name, tokens[idx])
+            os.environ[name] = tokens[idx]
+        else:
+            unset_key(str(target), name)
+            os.environ.pop(name, None)
+
+
+def update_local_env(
+    ollama_base_url: Optional[str] = None,
+    ollama_model: Optional[str] = None,
+    hf_model: Optional[str] = None,
+    gemini_keys: Optional[str] = None,
+    hf_tokens: Optional[str] = None,
+    clear_gemini: bool = False,
+    clear_hf: bool = False,
+    env_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Persist runtime config to the project-local .env file and hot-reload os.environ."""
+    target = env_path or _LOCAL_ENV
+    if not target.exists():
+        example = PROJECT_ROOT / ".env.example"
+        if example.exists() and env_path is None:
+            shutil.copy2(example, target)
+        else:
+            target.write_text("", encoding="utf-8")
+
+    for key, val in (
+        ("OLLAMA_BASE_URL", ollama_base_url),
+        ("OLLAMA_MODEL", ollama_model),
+        ("HF_MODEL", hf_model),
+    ):
+        if val is not None:
+            clean = val.strip()
+            if clean:
+                set_key(str(target), key, clean)
+                os.environ[key] = clean
+
+    _apply_key_group(
+        target,
+        ["GEMINI_API_KEY"] + [f"GEMINI_API_KEY_{i}" for i in range(1, 21)],
+        gemini_keys,
+        clear_gemini,
+    )
+    _apply_key_group(
+        target,
+        ["HF_TOKEN"] + [f"HF_TOKEN_{i}" for i in range(1, 11)],
+        hf_tokens,
+        clear_hf,
+    )
+    return get_settings_snapshot(target)

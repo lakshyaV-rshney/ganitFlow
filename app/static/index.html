@@ -11,7 +11,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=4" />
+  <link rel="stylesheet" href="/static/style.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -22,8 +22,11 @@
         <p class="subtitle">Textbook-Grounded Open-Source AI -&gt; Verified Manim Explainer Studio</p>
       </div>
     </div>
-    <div id="backend-badges" class="badges">
-      <span class="badge">Checking backends...</span>
+    <div class="topbar-right">
+      <div id="backend-badges" class="badges">
+        <span class="badge">Checking backends...</span>
+      </div>
+      <button id="settings-btn" type="button" class="secondary sm">API Keys / .env</button>
     </div>
   </header>
 
@@ -146,6 +149,62 @@
     </section>
   </main>
 
-  <script src="/static/app.js?v=4"></script>
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card">
+      <div class="section-head">
+        <div>
+          <h2 id="settings-title">API Keys &amp; Local Config (<code>.env</code>)</h2>
+          <p class="subtitle">Works zero-config out of the box via Ollama + Edge-TTS. Optional keys apply immediately.</p>
+        </div>
+        <button id="settings-close" type="button" class="secondary sm" aria-label="Close settings">Close</button>
+      </div>
+      <div class="env-path-bar">
+        <span>Active file:</span>
+        <code id="env-path-label">Loading...</code>
+      </div>
+      <form id="settings-form">
+        <div class="field">
+          <div class="field-head">
+            <label for="cfg-gemini">Gemini TTS API Key(s) <small>(optional · supports comma/newline rotation)</small></label>
+            <span id="cfg-gemini-status" class="badge">Edge-TTS fallback</span>
+          </div>
+          <div class="input-row">
+            <input id="cfg-gemini" type="password" autocomplete="off" placeholder="Leave blank to keep existing, or paste AIzaSy..." />
+            <button id="clear-gemini-btn" type="button" class="danger hidden">Clear</button>
+          </div>
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <label for="cfg-hf">Hugging Face Token(s) <small>(optional · cloud Qwen-32B)</small></label>
+            <span id="cfg-hf-status" class="badge">Local Ollama</span>
+          </div>
+          <div class="input-row">
+            <input id="cfg-hf" type="password" autocomplete="off" placeholder="Leave blank to keep existing, or paste hf_..." />
+            <button id="clear-hf-btn" type="button" class="danger hidden">Clear</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label for="cfg-ollama-model">Ollama Model</label>
+            <input id="cfg-ollama-model" type="text" placeholder="qwen2.5-coder:3b" />
+          </div>
+          <div class="field">
+            <label for="cfg-ollama-url">Ollama Base URL</label>
+            <input id="cfg-ollama-url" type="text" placeholder="http://127.0.0.1:11434" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="cfg-hf-model">Hugging Face Model ID</label>
+          <input id="cfg-hf-model" type="text" placeholder="Qwen/Qwen2.5-Coder-32B-Instruct" />
+        </div>
+        <div class="modal-actions">
+          <span id="settings-msg" class="subtitle"></span>
+          <button id="settings-save" type="submit">Save &amp; Apply</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

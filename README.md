@@ -122,11 +122,11 @@ Open `http://127.0.0.1:8000`. Note that LaTeX equation rendering (`MathTex`) req
 
 ## Configuration (`.env`)
 
-`ganitFlow` reads **only** the local `.env` file in the repository root (`PROJECT_ROOT/.env`). All cloud keys are optional:
+`ganitFlow` reads **only** the local `.env` file (`PROJECT_ROOT/.env`, or `%LOCALAPPDATA%\ganitFlow\.env` for standalone `.exe` installs). All cloud keys are optional:
 
-- Without `.env`, **Ollama (`qwen2.5-coder:3b`) + Microsoft `edge-tts`** run completely free without API keys.
-- Adding `GEMINI_API_KEY` / `GEMINI_API_KEY_1..N` enables `gemini-2.5-flash-preview-tts` expressive studio narration with automatic fallback to `edge-tts`.
-- Adding `HF_TOKEN` enables Hugging Face `InferenceClient` routing when inference credits/PRO are available.
+- **Zero-Config Default:** Without editing anything, **Ollama (`qwen2.5-coder:3b`) + Microsoft `edge-tts`** run completely free without API keys.
+- **In-App Editor (Easiest):** Click **`API Keys / .env`** in the top-right header of the Studio to configure `GEMINI_API_KEY` (rotation supported), `HF_TOKEN`, or Ollama model settings and apply live without restarting.
+- **Tray / File Editor:** Right-click the Windows system tray icon -> **Edit API Keys (`.env`)** (or edit `%LOCALAPPDATA%\ganitFlow\.env` directly).
 
 ---
 

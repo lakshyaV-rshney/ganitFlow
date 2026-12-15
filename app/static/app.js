@@ -16,7 +16,9 @@ const fmtClock = (s) => {
 async function loadHealth() {
   const box = document.getElementById("backend-badges");
   try {
-    const { backends } = await (await fetch("/api/health")).json();
+    const [healthRes, settingsRes] = await Promise.all([fetch("/api/health"), fetch("/api/settings")]);
+    const { backends } = await healthRes.json();
+    const settings = settingsRes.ok ? await settingsRes.json() : {};
     const { ollama: ol, huggingface: hf } = backends;
     box.innerHTML = "";
     const add = (ok, txt) => {
@@ -26,6 +28,7 @@ async function loadHealth() {
       box.appendChild(s);
     };
     add(ol.reachable && ol.model_ready, ol.reachable ? (ol.model_ready ? `Ollama: ${ol.configured_model}` : `Pull ${ol.configured_model}`) : "Ollama offline");
+    add(!!settings.gemini_configured, settings.gemini_configured ? `Gemini TTS (${settings.gemini_count || 1})` : "Edge-TTS (Free)");
     add(hf.token_configured, hf.token_configured ? `HF Tokens (${hf.token_count || 1})` : "No HF_TOKEN");
   } catch {
     box.innerHTML = '<span class="badge warn">Offline mode</span>';
@@ -228,9 +231,104 @@ document.getElementById("generate-form").onsubmit = async (e) => {
   }
 };
 
+let clearGeminiRequested = false;
+let clearHfRequested = false;
+
+function renderSettingsSnapshot(s) {
+  document.getElementById("env-path-label").textContent = s.env_path || ".env";
+  document.getElementById("cfg-ollama-model").value = s.ollama_model || "";
+  document.getElementById("cfg-ollama-url").value = s.ollama_base_url || "";
+  document.getElementById("cfg-hf-model").value = s.hf_model || "";
+  document.getElementById("cfg-gemini").value = "";
+  document.getElementById("cfg-hf").value = "";
+  clearGeminiRequested = false;
+  clearHfRequested = false;
+
+  const gBadge = document.getElementById("cfg-gemini-status");
+  gBadge.className = `badge ${s.gemini_configured ? "ok" : ""}`;
+  gBadge.textContent = s.gemini_configured ? `${s.gemini_count} key(s): ${(s.gemini_masked || [])[0] || "saved"}` : "Edge-TTS fallback";
+  document.getElementById("clear-gemini-btn").classList.toggle("hidden", !s.gemini_configured);
+
+  const hBadge = document.getElementById("cfg-hf-status");
+  hBadge.className = `badge ${s.hf_configured ? "ok" : ""}`;
+  hBadge.textContent = s.hf_configured ? `${s.hf_count} token(s): ${(s.hf_masked || [])[0] || "saved"}` : "Local Ollama";
+  document.getElementById("clear-hf-btn").classList.toggle("hidden", !s.hf_configured);
+}
+
+async function openSettingsModal() {
+  const modal = document.getElementById("settings-modal");
+  const msg = document.getElementById("settings-msg");
+  msg.textContent = "";
+  modal.classList.remove("hidden");
+  try {
+    const res = await fetch("/api/settings");
+    if (res.ok) renderSettingsSnapshot(await res.json());
+  } catch {
+    msg.textContent = "Could not load current settings.";
+  }
+}
+
+function closeSettingsModal() {
+  document.getElementById("settings-modal").classList.add("hidden");
+}
+
 window.addEventListener("DOMContentLoaded", () => {
   loadHealth();
   loadLessons(false);
+
+  document.getElementById("settings-btn").onclick = openSettingsModal;
+  document.getElementById("settings-close").onclick = closeSettingsModal;
+  document.getElementById("settings-modal").onclick = (e) => { if (e.target.id === "settings-modal") closeSettingsModal(); };
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettingsModal(); });
+
+  document.getElementById("clear-gemini-btn").onclick = () => {
+    clearGeminiRequested = true;
+    document.getElementById("cfg-gemini").value = "";
+    document.getElementById("cfg-gemini-status").className = "badge warn";
+    document.getElementById("cfg-gemini-status").textContent = "Will clear on save";
+  };
+  document.getElementById("clear-hf-btn").onclick = () => {
+    clearHfRequested = true;
+    document.getElementById("cfg-hf").value = "";
+    document.getElementById("cfg-hf-status").className = "badge warn";
+    document.getElementById("cfg-hf-status").textContent = "Will clear on save";
+  };
+
+  document.getElementById("settings-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const saveBtn = document.getElementById("settings-save");
+    const msg = document.getElementById("settings-msg");
+    saveBtn.disabled = true;
+    msg.textContent = "Saving to .env...";
+    try {
+      const gVal = document.getElementById("cfg-gemini").value.trim();
+      const hVal = document.getElementById("cfg-hf").value.trim();
+      const payload = {
+        ollama_model: document.getElementById("cfg-ollama-model").value.trim(),
+        ollama_base_url: document.getElementById("cfg-ollama-url").value.trim(),
+        hf_model: document.getElementById("cfg-hf-model").value.trim(),
+        gemini_keys: gVal ? gVal : null,
+        hf_tokens: hVal ? hVal : null,
+        clear_gemini: clearGeminiRequested && !gVal,
+        clear_hf: clearHfRequested && !hVal,
+      };
+      const res = await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Save failed");
+      renderSettingsSnapshot(data.settings);
+      await loadHealth();
+      msg.textContent = "Saved to .env and applied live.";
+    } catch (err) {
+      msg.textContent = `Error: ${err.message}`;
+    } finally {
+      saveBtn.disabled = false;
+    }
+  };
+
   if ("serviceWorker" in navigator) {
     const hadCtrl = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadCtrl) location.reload(); });

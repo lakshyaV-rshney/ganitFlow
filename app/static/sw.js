@@ -1,8 +1,8 @@
-const CACHE_NAME = "ganitflow-v1.0.0";
+const CACHE_NAME = "ganitflow-v1.0.1";
 const SHELL_ASSETS = [
   "/",
-  "/static/style.css?v=4",
-  "/static/app.js?v=4",
+  "/static/style.css?v=5",
+  "/static/app.js?v=5",
   "/static/favicon.svg",
   "/static/icons/icon-192.png",
   "/site.webmanifest",

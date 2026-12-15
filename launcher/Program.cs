@@ -340,6 +340,7 @@ namespace GanitFlowLauncher
             _versionItem = new ToolStripMenuItem("Build: checking...") { Enabled = false };
             var menu = new ContextMenuStrip();
             menu.Items.Add(new ToolStripMenuItem("Bring Window to Front", null, (s, e) => FocusDesktopWindow()) { Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            menu.Items.Add(new ToolStripMenuItem("Edit API Keys (.env)", null, (s, e) => OpenEnvInEditor()));
             menu.Items.Add(new ToolStripMenuItem("Check for Updates", null, (s, e) => Task.Run(() => ManualUpdateCheck())));
             menu.Items.Add(new ToolStripMenuItem("Open Project Folder", null, (s, e) => OpenWorkDir()));
             menu.Items.Add(new ToolStripSeparator());
@@ -766,6 +767,18 @@ namespace GanitFlowLauncher
         private void OpenWorkDir()
         {
             try { Process.Start("explorer.exe", _workDir); } catch { }
+        }
+
+        private void OpenEnvInEditor()
+        {
+            try
+            {
+                EnsureLocalEnvFile();
+                string envPath = Path.Combine(_workDir, ".env");
+                if (!File.Exists(envPath)) File.WriteAllText(envPath, "");
+                Process.Start("notepad.exe", string.Format("\"{0}\"", envPath));
+            }
+            catch { }
         }
 
         private void UpdateVersionMenuText()

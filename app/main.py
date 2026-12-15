@@ -12,15 +12,26 @@ from typing import Any, Dict, List, Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from app.ai.router import check_backends
-from app.config import APP_DIR, LESSONS_DIR, QUALITY_PROFILES, ensure_dirs
+from app.config import APP_DIR, LESSONS_DIR, QUALITY_PROFILES, ensure_dirs, get_settings_snapshot, update_local_env
 from app.pipeline import ETAEstimator, list_lessons, run_lesson_pipeline
 from app.render.audio_engine import SUPPORTED_LANGUAGES
 
 ensure_dirs()
 app = FastAPI(title="ganitFlow — AI Visual STEM Explainer Engine", version="1.0.0")
 JOBS: Dict[str, Dict[str, Any]] = {}
+
+
+class SettingsUpdateRequest(BaseModel):
+    ollama_base_url: Optional[str] = None
+    ollama_model: Optional[str] = None
+    hf_model: Optional[str] = None
+    gemini_keys: Optional[str] = None
+    hf_tokens: Optional[str] = None
+    clear_gemini: bool = False
+    clear_hf: bool = False
 
 
 @app.get("/api/health")
@@ -31,6 +42,25 @@ def api_health() -> Dict[str, Any]:
         "qualities": {k: {"label": v.label, "height": v.height} for k, v in QUALITY_PROFILES.items()},
         "languages": {k: v["label"] for k, v in SUPPORTED_LANGUAGES.items()},
     }
+
+
+@app.get("/api/settings")
+def api_get_settings() -> Dict[str, Any]:
+    return get_settings_snapshot()
+
+
+@app.post("/api/settings")
+def api_save_settings(payload: SettingsUpdateRequest) -> Dict[str, Any]:
+    snapshot = update_local_env(
+        ollama_base_url=payload.ollama_base_url,
+        ollama_model=payload.ollama_model,
+        hf_model=payload.hf_model,
+        gemini_keys=payload.gemini_keys,
+        hf_tokens=payload.hf_tokens,
+        clear_gemini=payload.clear_gemini,
+        clear_hf=payload.clear_hf,
+    )
+    return {"saved": True, "settings": snapshot, "backends": check_backends()}
 
 
 @app.get("/api/lessons")
