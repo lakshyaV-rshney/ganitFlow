@@ -63,6 +63,7 @@ ganitFlow/
 │   │   ├── style.css
 │   │   └── sw.js                 # Network-first offline PWA service worker
 │   ├── config.py                 # Standalone local .env loader + ffmpeg discovery
+│   ├── desktop.py                # Native Edge WebView2 window, animated loading splash & exit cleanup
 │   ├── main.py                   # FastAPI routes (generate, job ETA/telemetry, lessons, delete)
 │   └── pipeline.py               # Overlapped verify/audio orchestration, EMA ETA & psutil telemetry
 ├── launcher/
@@ -86,9 +87,9 @@ ganitFlow/
 ### Option A: One-Click Windows Desktop App (`ganitFlow.exe` / `Setup_and_Run.bat`)
 
 Run `ganitFlow.exe` directly (either inside the repository folder or standalone from a GitHub Release). On launch it:
-- Checks GitHub `main` for updates (preserving local `.env`, `.venv`, and `lessons/`) and pulls `requirements.txt` updates automatically.
+- Checks GitHub `main` on a native splash screen and offers **Update Now / Skip** when new commits are detected (preserving local `.env`, `.venv`, and `lessons/`).
 - Bootstraps `uv`, Python `3.13` `.venv`, `Ollama`, and `qwen2.5-coder:3b` on first run.
-- Starts Ollama + FastAPI silently behind a splash screen, opens a standalone borderless Edge/Chrome app window, provides a Windows system tray menu (`Open`, `Check for Updates`, `Restart Server`, `Exit`), and cleanly stops its managed FastAPI server when the app window is closed.
+- Launches an isolated Edge WebView2 desktop window with an animated loading screen, provides a Windows system tray menu, focuses the existing window on duplicate clicks without popups, and exits completely (stopping its local FastAPI server) when you click `X`.
 
 ### Option B: Manual Setup (Cross-Platform via `uv` or `pip`)
 

@@ -4,6 +4,7 @@ using System.Drawing;
 using System.IO;
 using System.IO.Compression;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -13,14 +14,27 @@ using System.Windows.Forms;
 
 namespace GanitFlowLauncher
 {
+    internal static class NativeWin32
+    {
+        public const int SW_RESTORE = 9;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        public static extern bool SetForegroundWindow(IntPtr hWnd);
+    }
+
     internal static class Program
     {
         internal const string RepoApiSha = "https://api.github.com/repos/lakshyaV-rshney/ganitFlow/commits/main";
         internal const string RepoZipUrl = "https://github.com/lakshyaV-rshney/ganitFlow/archive/refs/heads/main.zip";
-        internal const string ServerUrl = "http://127.0.0.1:8000";
-        internal const string HealthUrl = "http://127.0.0.1:8000/api/health";
-        internal const string OllamaTagsUrl = "http://127.0.0.1:11434/api/tags";
-        private const string MutexName = "Local\\ganitFlow_Launcher_SingleInstance";
+        internal const string DesktopWindowTitle = "ganitFlow \u2014 Local AI STEM Visual Explainer";
+        internal const string SplashWindowTitle = "ganitFlow Startup";
+        private const string MutexName = "Local\\ganitFlow_SingleInstance_v2";
 
         [STAThread]
         private static void Main()
@@ -29,24 +43,28 @@ namespace GanitFlowLauncher
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            bool createdNew;
-            using (var mutex = new Mutex(true, MutexName, out createdNew))
+            bool createdNew = false;
+            Mutex mutex = null;
+            try
+            {
+                mutex = new Mutex(true, MutexName, out createdNew);
+            }
+            catch (AbandonedMutexException)
+            {
+                createdNew = true;
+            }
+
+            try
             {
                 if (!createdNew)
                 {
-                    // Already running: bring up / focus UI window and exit second instance
-                    if (HttpOk(HealthUrl, 1500))
+                    // Already running: silently bring either desktop window or splash screen to front
+                    IntPtr hwnd = NativeWin32.FindWindow(null, DesktopWindowTitle);
+                    if (hwnd == IntPtr.Zero) hwnd = NativeWin32.FindWindow(null, SplashWindowTitle);
+                    if (hwnd != IntPtr.Zero)
                     {
-                        LaunchAppBrowserWindow();
-                    }
-                    else
-                    {
-                        MessageBox.Show(
-                            "ganitFlow is currently starting in the background.\nCheck your system tray icon near the clock.",
-                            "ganitFlow",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Information
-                        );
+                        NativeWin32.ShowWindow(hwnd, NativeWin32.SW_RESTORE);
+                        NativeWin32.SetForegroundWindow(hwnd);
                     }
                     return;
                 }
@@ -54,82 +72,29 @@ namespace GanitFlowLauncher
                 var context = new GanitFlowContext();
                 Application.Run(context);
             }
+            finally
+            {
+                if (mutex != null)
+                {
+                    if (createdNew)
+                    {
+                        try { mutex.ReleaseMutex(); } catch { }
+                    }
+                    try { mutex.Dispose(); } catch { }
+                }
+            }
         }
 
         private static void ConfigureTls()
         {
             try
             {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)12288 | (SecurityProtocolType)3072; // Tls13 | Tls12
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)12288 | (SecurityProtocolType)3072;
             }
             catch
             {
                 try { ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; } catch { }
             }
-        }
-
-        internal static bool HttpOk(string url, int timeoutMs)
-        {
-            try
-            {
-                var req = (HttpWebRequest)WebRequest.Create(url);
-                req.Method = "GET";
-                req.Timeout = timeoutMs;
-                req.ReadWriteTimeout = timeoutMs;
-                using (var resp = (HttpWebResponse)req.GetResponse())
-                {
-                    return (int)resp.StatusCode == 200;
-                }
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        internal static string FindChromiumAppBrowser()
-        {
-            string[] candidates = new[]
-            {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Microsoft", "Edge", "Application", "msedge.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Google", "Chrome", "Application", "chrome.exe"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Google", "Chrome", "Application", "chrome.exe")
-            };
-            foreach (string path in candidates)
-            {
-                if (!string.IsNullOrEmpty(path) && File.Exists(path)) return path;
-            }
-            return null;
-        }
-
-        internal static Process LaunchAppBrowserWindow()
-        {
-            string profileDir = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ganitFlow",
-                "app_profile"
-            );
-            Directory.CreateDirectory(profileDir);
-
-            string browser = FindChromiumAppBrowser();
-            if (!string.IsNullOrEmpty(browser))
-            {
-                var psi = new ProcessStartInfo
-                {
-                    FileName = browser,
-                    Arguments = string.Format(
-                        "--user-data-dir=\"{0}\" --no-first-run --no-default-browser-check --disable-background-mode --app={1}",
-                        profileDir,
-                        ServerUrl
-                    ),
-                    UseShellExecute = false
-                };
-                return Process.Start(psi);
-            }
-
-            Process.Start(new ProcessStartInfo { FileName = ServerUrl, UseShellExecute = true });
-            return null;
         }
     }
 
@@ -137,23 +102,29 @@ namespace GanitFlowLauncher
     {
         private readonly Label _statusLabel;
         private readonly ProgressBar _progress;
+        private readonly Label _updateLabel;
+        private readonly Button _btnUpdate;
+        private readonly Button _btnSkip;
+        private readonly ManualResetEventSlim _promptSignal = new ManualResetEventSlim(false);
+        private bool _promptResult;
 
         public SplashForm(Icon appIcon)
         {
+            Text = Program.SplashWindowTitle;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.CenterScreen;
-            ShowInTaskbar = false;
+            ShowInTaskbar = true;
             TopMost = true;
-            Size = new Size(420, 146);
-            BackColor = Color.FromArgb(11, 15, 25);
+            Size = new Size(460, 168);
+            BackColor = Color.FromArgb(10, 10, 12);
             DoubleBuffered = true;
 
             if (appIcon != null) Icon = appIcon;
 
             var picture = new PictureBox
             {
-                Size = new Size(48, 48),
-                Location = new Point(22, 26),
+                Size = new Size(50, 50),
+                Location = new Point(26, 26),
                 SizeMode = PictureBoxSizeMode.StretchImage,
                 BackColor = Color.Transparent
             };
@@ -166,52 +137,111 @@ namespace GanitFlowLauncher
             var title = new Label
             {
                 Text = "ganitFlow",
-                ForeColor = Color.FromArgb(248, 250, 252),
-                Font = new Font("Segoe UI", 16f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(244, 244, 246),
+                Font = new Font("Segoe UI", 17f, FontStyle.Bold),
                 AutoSize = true,
-                Location = new Point(84, 24),
+                Location = new Point(90, 23),
                 BackColor = Color.Transparent
             };
 
             var subtitle = new Label
             {
-                Text = "AI Visual STEM Explainer Engine",
+                Text = "Textbook-Grounded Visual STEM Studio",
                 ForeColor = Color.FromArgb(148, 163, 184),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 AutoSize = true,
-                Location = new Point(86, 54),
+                Location = new Point(92, 55),
                 BackColor = Color.Transparent
             };
 
             _statusLabel = new Label
             {
-                Text = "Initializing desktop workspace...",
-                ForeColor = Color.FromArgb(96, 165, 250),
-                Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-                Size = new Size(376, 20),
-                Location = new Point(22, 92),
+                Text = "Checking for updates...",
+                ForeColor = Color.FromArgb(56, 189, 248),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                Size = new Size(408, 22),
+                Location = new Point(26, 98),
                 BackColor = Color.Transparent
             };
 
             _progress = new ProgressBar
             {
                 Style = ProgressBarStyle.Marquee,
-                MarqueeAnimationSpeed = 24,
-                Size = new Size(376, 6),
-                Location = new Point(22, 118)
+                MarqueeAnimationSpeed = 22,
+                Size = new Size(408, 6),
+                Location = new Point(26, 128)
             };
+
+            _updateLabel = new Label
+            {
+                Text = "",
+                ForeColor = Color.FromArgb(226, 232, 240),
+                Font = new Font("Segoe UI", 9f, FontStyle.Regular),
+                Size = new Size(408, 22),
+                Location = new Point(26, 142),
+                BackColor = Color.Transparent,
+                Visible = false
+            };
+
+            _btnUpdate = new Button
+            {
+                Text = "Update Now",
+                Size = new Size(124, 32),
+                Location = new Point(26, 170),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(2, 132, 199),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Visible = false
+            };
+            _btnUpdate.FlatAppearance.BorderSize = 0;
+            _btnUpdate.Click += (s, e) => ResolvePrompt(true);
+
+            _btnSkip = new Button
+            {
+                Text = "Skip",
+                Size = new Size(94, 32),
+                Location = new Point(160, 170),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(30, 41, 59),
+                ForeColor = Color.FromArgb(226, 232, 240),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
+                Cursor = Cursors.Hand,
+                Visible = false
+            };
+            _btnSkip.FlatAppearance.BorderColor = Color.FromArgb(51, 65, 85);
+            _btnSkip.FlatAppearance.BorderSize = 1;
+            _btnSkip.Click += (s, e) => ResolvePrompt(false);
 
             Controls.Add(picture);
             Controls.Add(title);
             Controls.Add(subtitle);
             Controls.Add(_statusLabel);
             Controls.Add(_progress);
+            Controls.Add(_updateLabel);
+            Controls.Add(_btnUpdate);
+            Controls.Add(_btnSkip);
+
+            FormClosing += (s, e) => { _promptSignal.Set(); };
+        }
+
+        private void ResolvePrompt(bool acceptUpdate)
+        {
+            _promptResult = acceptUpdate;
+            _updateLabel.Visible = false;
+            _btnUpdate.Visible = false;
+            _btnSkip.Visible = false;
+            _progress.Visible = true;
+            Size = new Size(460, 168);
+            Invalidate();
+            _promptSignal.Set();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             base.OnPaint(e);
-            using (var pen = new Pen(Color.FromArgb(51, 65, 85), 1))
+            using (var pen = new Pen(Color.FromArgb(35, 39, 52), 1))
             {
                 e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
             }
@@ -227,6 +257,33 @@ namespace GanitFlowLauncher
             }
             _statusLabel.Text = text;
         }
+
+        public bool AskUpdateOnSplash(string headline, string detail)
+        {
+            _promptSignal.Reset();
+            _promptResult = false;
+            Action showPrompt = () =>
+            {
+                if (IsDisposed) { _promptSignal.Set(); return; }
+                _statusLabel.Text = headline;
+                _progress.Visible = false;
+                _updateLabel.Text = detail;
+                _updateLabel.Visible = true;
+                _btnUpdate.Visible = true;
+                _btnSkip.Visible = true;
+                Size = new Size(460, 222);
+                Show();
+                NativeWin32.ShowWindow(Handle, NativeWin32.SW_RESTORE);
+                NativeWin32.SetForegroundWindow(Handle);
+                Invalidate();
+            };
+
+            if (InvokeRequired) BeginInvoke(showPrompt);
+            else showPrompt();
+
+            _promptSignal.Wait();
+            return _promptResult;
+        }
     }
 
     internal sealed class GanitFlowContext : ApplicationContext
@@ -240,13 +297,7 @@ namespace GanitFlowLauncher
         private readonly Control _uiMarshaler;
         private readonly ToolStripMenuItem _versionItem;
 
-        private Process _serverProc;
-        private bool _ownsServer;
-        private Process _appWindowProc;
-        private DateTime _appWindowStartedUtc;
-        private System.Threading.Timer _windowMonitorTimer;
-        private bool _sawAppWindow;
-        private int _zeroWindowTicks;
+        private Process _desktopProc;
         private volatile bool _isShuttingDown;
         private string _currentVersionLabel = "local";
 
@@ -259,11 +310,10 @@ namespace GanitFlowLauncher
             try { _appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             catch { _appIcon = SystemIcons.Application; }
 
-            _versionItem = new ToolStripMenuItem("Version: checking...") { Enabled = false };
+            _versionItem = new ToolStripMenuItem("Build: checking...") { Enabled = false };
             var menu = new ContextMenuStrip();
-            menu.Items.Add(new ToolStripMenuItem("Open ganitFlow", null, (s, e) => OpenOrFocusWindow()) { Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            menu.Items.Add(new ToolStripMenuItem("Bring Window to Front", null, (s, e) => FocusDesktopWindow()) { Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
             menu.Items.Add(new ToolStripMenuItem("Check for Updates", null, (s, e) => Task.Run(() => ManualUpdateCheck())));
-            menu.Items.Add(new ToolStripMenuItem("Restart Server", null, (s, e) => Task.Run(() => RestartServer())));
             menu.Items.Add(new ToolStripMenuItem("Open Project Folder", null, (s, e) => OpenWorkDir()));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(_versionItem);
@@ -273,11 +323,11 @@ namespace GanitFlowLauncher
             _trayIcon = new NotifyIcon
             {
                 Icon = _appIcon,
-                Text = "ganitFlow — AI Visual STEM Engine",
+                Text = "ganitFlow — AI Visual STEM Studio",
                 ContextMenuStrip = menu,
                 Visible = true
             };
-            _trayIcon.DoubleClick += (s, e) => OpenOrFocusWindow();
+            _trayIcon.DoubleClick += (s, e) => FocusDesktopWindow();
 
             _uiMarshaler = new Control();
             var unusedHandle = _uiMarshaler.Handle;
@@ -295,8 +345,8 @@ namespace GanitFlowLauncher
             {
                 Directory.CreateDirectory(_workDir);
 
-                _splash.SetStatus("Checking GitHub for latest updates...");
-                bool updated = CheckAndApplyUpdates(isManual: false);
+                _splash.SetStatus("Checking GitHub for updates...");
+                CheckAndPromptUpdates(isManual: false);
                 UpdateVersionMenuText();
 
                 EnsureLocalEnvFile();
@@ -326,51 +376,28 @@ namespace GanitFlowLauncher
                     SyncRequirementsIfNeeded(hidden: true);
                 }
 
-                if (updated && _ownsServer)
-                {
-                    StopOwnedServer();
-                }
-
-                _splash.SetStatus("Checking local AI runtime (Ollama)...");
-                EnsureOllamaRunning();
-
-                _splash.SetStatus("Starting ganitFlow engine on port 8000...");
-                if (!EnsureServerRunning())
+                _splash.SetStatus("Launching ganitFlow Studio window...");
+                if (!StartDesktopShellAndWaitForWindow())
                 {
                     RunOnUi(() =>
                     {
                         _splash.Hide();
                         MessageBox.Show(
-                            "Could not start the ganitFlow FastAPI server on http://127.0.0.1:8000.\nCheck .env or run Setup_and_Run.bat to inspect logs.",
+                            "Could not open the ganitFlow WebView2 desktop window.\nRun Setup_and_Run.bat to check Python environment health.",
                             "ganitFlow Startup Error",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Error
                         );
                     });
                     ShutdownAndExit();
-                    return;
                 }
-
-                _splash.SetStatus("Launching ganitFlow studio...");
-                UpdateVersionMenuText();
-                Thread.Sleep(250);
-                RunOnUi(() =>
-                {
-                    _splash.Hide();
-                    LaunchTrackedAppWindow();
-                });
             }
             catch (Exception ex)
             {
                 RunOnUi(() =>
                 {
                     _splash.Hide();
-                    MessageBox.Show(
-                        "Startup error:\n" + ex.Message,
-                        "ganitFlow",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Error
-                    );
+                    MessageBox.Show("Startup error:\n" + ex.Message, "ganitFlow", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 });
                 ShutdownAndExit();
             }
@@ -388,13 +415,14 @@ namespace GanitFlowLauncher
 
         private bool NeedsFirstTimeSetup()
         {
-            string py = Path.Combine(_workDir, ".venv", "Scripts", "python.exe");
-            if (!File.Exists(py)) return true;
+            string pyw = Path.Combine(_workDir, ".venv", "Scripts", "pythonw.exe");
+            string desktopPy = Path.Combine(_workDir, "app", "desktop.py");
+            if (!File.Exists(pyw) || !File.Exists(desktopPy)) return true;
 
             string ollama = FindOllamaExe();
             if (string.IsNullOrEmpty(ollama)) return true;
 
-            string listOut = RunHiddenCapture(ollama, "list", _workDir, 5000);
+            string listOut = RunHiddenCapture(ollama, "list", _workDir, 4000);
             if (listOut == null || listOut.IndexOf("qwen2.5-coder:3b", StringComparison.OrdinalIgnoreCase) < 0)
             {
                 return true;
@@ -421,36 +449,42 @@ namespace GanitFlowLauncher
             }
         }
 
-        private bool CheckAndApplyUpdates(bool isManual)
+        private bool CheckAndPromptUpdates(bool isManual)
         {
-            string remoteSha = FetchRemoteMainSha();
             string gitDir = Path.Combine(_workDir, ".git");
 
-            // Case 1: Git developer checkout — fast-forward pull only if working tree is completely clean
+            // Case 1: Clean git developer checkout
             if (Directory.Exists(gitDir) && File.Exists(Path.Combine(_workDir, "app", "main.py")))
             {
-                string headSha = RunHiddenCapture("git", "rev-parse --short HEAD", _workDir, 3000);
-                if (!string.IsNullOrEmpty(headSha)) _currentVersionLabel = headSha.Trim();
+                string headSha = (RunHiddenCapture("git", "rev-parse --short HEAD", _workDir, 2500) ?? "").Trim();
+                if (!string.IsNullOrEmpty(headSha)) _currentVersionLabel = headSha;
 
-                string dirty = RunHiddenCapture("git", "status --porcelain", _workDir, 3000);
+                string dirty = RunHiddenCapture("git", "status --porcelain", _workDir, 2500);
                 if (!string.IsNullOrWhiteSpace(dirty))
                 {
-                    if (isManual) ShowBalloon("ganitFlow", "Local dev workspace has uncommitted edits; skipped auto-pull.");
+                    if (isManual) ShowBalloon("ganitFlow", "Workspace has local uncommitted edits; skipped pull.");
                     return false;
                 }
 
-                RunHiddenCapture("git", "fetch origin main --quiet", _workDir, 8000);
-                string behindStr = RunHiddenCapture("git", "rev-list HEAD..origin/main --count", _workDir, 3000);
+                RunHiddenCapture("git", "fetch origin main --quiet", _workDir, 4500);
+                string behindStr = (RunHiddenCapture("git", "rev-list HEAD..origin/main --count", _workDir, 2500) ?? "").Trim();
                 int behind = 0;
-                int.TryParse((behindStr ?? "").Trim(), out behind);
+                int.TryParse(behindStr, out behind);
                 if (behind > 0)
                 {
-                    _splash.SetStatus(string.Format("Pulling {0} update commit(s)...", behind));
+                    string remoteShort = (RunHiddenCapture("git", "rev-parse --short origin/main", _workDir, 2500) ?? "origin/main").Trim();
+                    bool apply = _splash.AskUpdateOnSplash(
+                        "Update Available on GitHub",
+                        string.Format("{0} new commit(s) ready ({1} -> {2})", behind, _currentVersionLabel, remoteShort)
+                    );
+                    if (!apply) return false;
+
+                    _splash.SetStatus(string.Format("Pulling {0} commit(s)...", behind));
                     RunHiddenCapture("git", "pull --ff-only origin main", _workDir, 15000);
-                    string newHead = RunHiddenCapture("git", "rev-parse --short HEAD", _workDir, 3000);
-                    if (!string.IsNullOrEmpty(newHead)) _currentVersionLabel = newHead.Trim();
+                    string newHead = (RunHiddenCapture("git", "rev-parse --short HEAD", _workDir, 2500) ?? "").Trim();
+                    if (!string.IsNullOrEmpty(newHead)) _currentVersionLabel = newHead;
                     SyncRequirementsIfNeeded(hidden: true);
-                    if (isManual) ShowBalloon("ganitFlow Updated", "Pulled latest changes (" + _currentVersionLabel + ").");
+                    if (isManual) ShowBalloon("ganitFlow Updated", "Updated cleanly to " + _currentVersionLabel + ".");
                     return true;
                 }
 
@@ -459,14 +493,13 @@ namespace GanitFlowLauncher
             }
 
             // Case 2: Standalone install (%LOCALAPPDATA%\ganitFlow)
+            string remoteSha = FetchRemoteMainSha();
             string verFile = Path.Combine(_workDir, ".ganitflow_version");
             string localSha = File.Exists(verFile) ? File.ReadAllText(verFile).Trim() : "";
-            if (!string.IsNullOrEmpty(localSha))
-            {
-                _currentVersionLabel = localSha.Substring(0, Math.Min(7, localSha.Length));
-            }
+            string localShort = !string.IsNullOrEmpty(localSha) ? localSha.Substring(0, Math.Min(7, localSha.Length)) : "none";
+            if (!string.IsNullOrEmpty(localSha)) _currentVersionLabel = localShort;
 
-            bool missingCore = !File.Exists(Path.Combine(_workDir, "app", "main.py"));
+            bool missingCore = !File.Exists(Path.Combine(_workDir, "app", "main.py")) || !File.Exists(Path.Combine(_workDir, "app", "desktop.py"));
             bool hasNewCommit = !string.IsNullOrEmpty(remoteSha) && !string.Equals(remoteSha, localSha, StringComparison.OrdinalIgnoreCase);
 
             if (!missingCore && !hasNewCommit)
@@ -475,12 +508,19 @@ namespace GanitFlowLauncher
                 return false;
             }
 
-            string shortSha = !string.IsNullOrEmpty(remoteSha)
-                ? remoteSha.Substring(0, Math.Min(7, remoteSha.Length))
-                : "main";
+            string remoteShortSha = !string.IsNullOrEmpty(remoteSha) ? remoteSha.Substring(0, Math.Min(7, remoteSha.Length)) : "main";
+            if (!missingCore)
+            {
+                bool apply = _splash.AskUpdateOnSplash(
+                    "Update Available on GitHub",
+                    string.Format("New build {0} available (installed: {1})", remoteShortSha, localShort)
+                );
+                if (!apply) return false;
+            }
+
             _splash.SetStatus(missingCore
-                ? "Downloading ganitFlow studio (" + shortSha + ")..."
-                : "Updating ganitFlow to " + shortSha + "...");
+                ? "Downloading ganitFlow Studio (" + remoteShortSha + ")..."
+                : "Updating ganitFlow to " + remoteShortSha + "...");
 
             string tmpZip = Path.Combine(Path.GetTempPath(), "ganitFlow_main_" + Guid.NewGuid().ToString("N") + ".zip");
             string tmpExtract = Path.Combine(Path.GetTempPath(), "ganitFlow_ext_" + Guid.NewGuid().ToString("N"));
@@ -499,7 +539,7 @@ namespace GanitFlowLauncher
                 if (!string.IsNullOrEmpty(remoteSha))
                 {
                     File.WriteAllText(verFile, remoteSha);
-                    _currentVersionLabel = shortSha;
+                    _currentVersionLabel = remoteShortSha;
                 }
                 SyncRequirementsIfNeeded(hidden: true);
                 if (isManual) ShowBalloon("ganitFlow Updated", "Updated cleanly to " + _currentVersionLabel + ".");
@@ -508,7 +548,7 @@ namespace GanitFlowLauncher
             catch (Exception ex)
             {
                 if (missingCore) throw new InvalidOperationException("Initial download failed: " + ex.Message, ex);
-                if (isManual) ShowBalloon("ganitFlow Update", "Could not reach GitHub; keeping local copy.");
+                if (isManual) ShowBalloon("ganitFlow Update", "Could not download update; keeping current build.");
                 return false;
             }
             finally
@@ -521,7 +561,7 @@ namespace GanitFlowLauncher
         private static void CopyUpdatedTreePreservingUserData(string srcRoot, string dstRoot)
         {
             string runningExe = Path.GetFullPath(Application.ExecutablePath);
-            var preserveRoots = new Regex(@"^(\.env|\.venv|lessons|temp|app_profile|\.ganitflow_version|\.ganitflow_req_hash)([\\/]|$)", RegexOptions.IgnoreCase);
+            var preserveRoots = new Regex(@"^(\.env|\.venv|lessons|temp|app_profile|webview_profile|\.ganitflow_version|\.ganitflow_req_hash)([\\/]|$)", RegexOptions.IgnoreCase);
 
             foreach (string file in Directory.GetFiles(srcRoot, "*", SearchOption.AllDirectories))
             {
@@ -529,11 +569,7 @@ namespace GanitFlowLauncher
                 if (preserveRoots.IsMatch(rel)) continue;
 
                 string destFile = Path.Combine(dstRoot, rel);
-                if (string.Equals(Path.GetFullPath(destFile), runningExe, StringComparison.OrdinalIgnoreCase))
-                {
-                    // Skip overwriting the currently executing ganitFlow.exe binary while running
-                    continue;
-                }
+                if (string.Equals(Path.GetFullPath(destFile), runningExe, StringComparison.OrdinalIgnoreCase)) continue;
 
                 string parent = Path.GetDirectoryName(destFile);
                 if (!string.IsNullOrEmpty(parent) && !Directory.Exists(parent))
@@ -553,8 +589,8 @@ namespace GanitFlowLauncher
                 req.Method = "GET";
                 req.UserAgent = "ganitFlow-Launcher";
                 req.Accept = "application/vnd.github.sha";
-                req.Timeout = 3500;
-                req.ReadWriteTimeout = 3500;
+                req.Timeout = 3000;
+                req.ReadWriteTimeout = 3000;
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var stream = resp.GetResponseStream())
                 using (var reader = new StreamReader(stream, Encoding.UTF8))
@@ -578,12 +614,15 @@ namespace GanitFlowLauncher
             string curHash = Sha256File(reqFile);
             string hashFile = Path.Combine(_workDir, ".ganitflow_req_hash");
             string oldHash = File.Exists(hashFile) ? File.ReadAllText(hashFile).Trim() : "";
-            if (string.Equals(curHash, oldHash, StringComparison.OrdinalIgnoreCase)) return;
+            string sitePackages = Path.Combine(_workDir, ".venv", "Lib", "site-packages");
+            bool hasPywebview = Directory.Exists(sitePackages) && Directory.GetDirectories(sitePackages, "webview*").Length > 0;
+
+            if (hasPywebview && string.Equals(curHash, oldHash, StringComparison.OrdinalIgnoreCase)) return;
 
             string uv = FindUvExe();
             if (string.IsNullOrEmpty(uv)) return;
 
-            _splash.SetStatus("Syncing updated Python packages...");
+            _splash.SetStatus("Syncing desktop & Python dependencies...");
             var psi = new ProcessStartInfo
             {
                 FileName = uv,
@@ -602,170 +641,71 @@ namespace GanitFlowLauncher
             }
         }
 
-        private void EnsureOllamaRunning()
+        private bool StartDesktopShellAndWaitForWindow()
         {
-            if (Program.HttpOk(Program.OllamaTagsUrl, 1500)) return;
-            string ollama = FindOllamaExe();
-            if (string.IsNullOrEmpty(ollama)) return;
+            string pyw = Path.Combine(_workDir, ".venv", "Scripts", "pythonw.exe");
+            if (!File.Exists(pyw)) pyw = Path.Combine(_workDir, ".venv", "Scripts", "python.exe");
+            if (!File.Exists(pyw)) return false;
 
             var psi = new ProcessStartInfo
             {
-                FileName = ollama,
-                Arguments = "serve",
+                FileName = pyw,
+                Arguments = "-m app.desktop",
                 WorkingDirectory = _workDir,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
-            try { Process.Start(psi); } catch { return; }
 
-            for (int i = 0; i < 30; i++)
+            _desktopProc = Process.Start(psi);
+            if (_desktopProc == null) return false;
+            _desktopProc.EnableRaisingEvents = true;
+            _desktopProc.Exited += (s, e) => RunOnUi(() => ShutdownAndExit());
+
+            // Keep native SplashForm visible until pywebview renders its native desktop window
+            for (int i = 0; i < 100; i++)
             {
-                if (Program.HttpOk(Program.OllamaTagsUrl, 1000)) return;
-                Thread.Sleep(500);
+                if (_isShuttingDown || _desktopProc.HasExited) return false;
+                IntPtr desktopHwnd = NativeWin32.FindWindow(null, Program.DesktopWindowTitle);
+                if (desktopHwnd != IntPtr.Zero)
+                {
+                    Thread.Sleep(150);
+                    RunOnUi(() => _splash.Hide());
+                    return true;
+                }
+                Thread.Sleep(100);
             }
+
+            // Fallback: hide splash even if window title hadn't matched cleanly
+            RunOnUi(() => _splash.Hide());
+            return !_desktopProc.HasExited;
         }
 
-        private bool EnsureServerRunning()
+        private void FocusDesktopWindow()
         {
-            if (Program.HttpOk(Program.HealthUrl, 1500))
+            IntPtr hwnd = NativeWin32.FindWindow(null, Program.DesktopWindowTitle);
+            if (hwnd == IntPtr.Zero && _desktopProc != null)
             {
-                _ownsServer = false;
-                return true;
-            }
-
-            string uvicorn = Path.Combine(_workDir, ".venv", "Scripts", "uvicorn.exe");
-            string pyExe = Path.Combine(_workDir, ".venv", "Scripts", "python.exe");
-            string file = File.Exists(uvicorn) ? uvicorn : pyExe;
-            string args = File.Exists(uvicorn)
-                ? "app.main:app --host 127.0.0.1 --port 8000"
-                : "-m uvicorn app.main:app --host 127.0.0.1 --port 8000";
-
-            if (!File.Exists(file)) return false;
-
-            var psi = new ProcessStartInfo
-            {
-                FileName = file,
-                Arguments = args,
-                WorkingDirectory = _workDir,
-                UseShellExecute = false,
-                CreateNoWindow = true
-            };
-            _serverProc = Process.Start(psi);
-            _ownsServer = _serverProc != null;
-
-            for (int i = 0; i < 60; i++)
-            {
-                if (_serverProc != null && _serverProc.HasExited) return false;
-                if (Program.HttpOk(Program.HealthUrl, 1000)) return true;
-                Thread.Sleep(500);
-            }
-            return false;
-        }
-
-        private void LaunchTrackedAppWindow()
-        {
-            try
-            {
-                StopWindowMonitor();
-                _sawAppWindow = false;
-                _zeroWindowTicks = 0;
-                _appWindowStartedUtc = DateTime.UtcNow;
-                _appWindowProc = Program.LaunchAppBrowserWindow();
-                if (_appWindowProc != null)
+                try
                 {
-                    _windowMonitorTimer = new System.Threading.Timer(MonitorAppWindowTick, null, 500, 500);
+                    _desktopProc.Refresh();
+                    hwnd = _desktopProc.MainWindowHandle;
                 }
-                else
-                {
-                    ShowBalloon("ganitFlow", "Running in system tray on http://127.0.0.1:8000");
-                }
+                catch { }
             }
-            catch
+            if (hwnd != IntPtr.Zero)
             {
-                ShowBalloon("ganitFlow", "Running in system tray on http://127.0.0.1:8000");
+                NativeWin32.ShowWindow(hwnd, NativeWin32.SW_RESTORE);
+                NativeWin32.SetForegroundWindow(hwnd);
             }
-        }
-
-        private void StopWindowMonitor()
-        {
-            var timer = _windowMonitorTimer;
-            _windowMonitorTimer = null;
-            if (timer != null)
-            {
-                try { timer.Dispose(); } catch { }
-            }
-        }
-
-        private void MonitorAppWindowTick(object state)
-        {
-            if (_isShuttingDown || _appWindowProc == null) return;
-            try
-            {
-                _appWindowProc.Refresh();
-                if (_appWindowProc.HasExited)
-                {
-                    StopWindowMonitor();
-                    TimeSpan lived = DateTime.UtcNow - _appWindowStartedUtc;
-                    if (_sawAppWindow || lived.TotalSeconds >= 4.0)
-                    {
-                        RunOnUi(() => ShutdownAndExit());
-                    }
-                    else
-                    {
-                        RunOnUi(() => ShowBalloon("ganitFlow", "App running in system tray. Right-click tray icon to exit."));
-                    }
-                    return;
-                }
-
-                if (_appWindowProc.MainWindowHandle != IntPtr.Zero)
-                {
-                    _sawAppWindow = true;
-                    _zeroWindowTicks = 0;
-                }
-                else if (_sawAppWindow)
-                {
-                    _zeroWindowTicks++;
-                    // Wait 1.5s (3 ticks) after window disappears in case Edge stays resident in background
-                    if (_zeroWindowTicks >= 3)
-                    {
-                        StopWindowMonitor();
-                        RunOnUi(() => ShutdownAndExit());
-                    }
-                }
-            }
-            catch { }
-        }
-
-        private void OpenOrFocusWindow()
-        {
-            if (_isShuttingDown) return;
-            if (!Program.HttpOk(Program.HealthUrl, 1200))
-            {
-                Task.Run(() => EnsureServerRunning());
-            }
-            LaunchTrackedAppWindow();
         }
 
         private void ManualUpdateCheck()
         {
-            bool changed = CheckAndApplyUpdates(isManual: true);
+            bool changed = CheckAndPromptUpdates(isManual: true);
             UpdateVersionMenuText();
-            if (changed && _ownsServer)
+            if (changed)
             {
-                RestartServer();
-            }
-        }
-
-        private void RestartServer()
-        {
-            StopOwnedServer();
-            if (EnsureServerRunning())
-            {
-                ShowBalloon("ganitFlow", "Server restarted cleanly on port 8000.");
-            }
-            else
-            {
-                ShowBalloon("ganitFlow", "Failed to restart server on port 8000.");
+                ShowBalloon("ganitFlow", "Update applied. Restart ganitFlow to run the updated desktop build.");
             }
         }
 
@@ -778,7 +718,7 @@ namespace GanitFlowLauncher
         {
             RunOnUi(() =>
             {
-                _versionItem.Text = "Build: " + _currentVersionLabel + (_ownsServer ? " (managed)" : " (attached)");
+                _versionItem.Text = "Build: " + _currentVersionLabel;
             });
         }
 
@@ -790,26 +730,21 @@ namespace GanitFlowLauncher
             });
         }
 
-        private void StopOwnedServer()
+        private void CleanupProcesses()
         {
-            if (_ownsServer && _serverProc != null)
+            if (_desktopProc != null)
             {
                 try
                 {
-                    if (!_serverProc.HasExited)
+                    if (!_desktopProc.HasExited)
                     {
-                        KillProcessTree(_serverProc.Id);
+                        KillProcessTree(_desktopProc.Id);
                     }
                 }
                 catch { }
-                _serverProc = null;
-                _ownsServer = false;
+                _desktopProc = null;
             }
-        }
 
-        private void CleanupProcesses()
-        {
-            StopOwnedServer();
             try
             {
                 if (_trayIcon != null) _trayIcon.Visible = false;
@@ -821,7 +756,6 @@ namespace GanitFlowLauncher
         {
             if (_isShuttingDown) return;
             _isShuttingDown = true;
-            StopWindowMonitor();
             CleanupProcesses();
             try { if (_splash != null && !_splash.IsDisposed) _splash.Close(); } catch { }
             try { if (_trayIcon != null) _trayIcon.Dispose(); } catch { }
