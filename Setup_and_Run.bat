@@ -7,15 +7,15 @@ set "INSTALL_DIR=%LOCALAPPDATA%\ganitFlow"
 
 echo.
 echo ====================================================
-echo   ganitFlow — Auto-Setup and One-Click Launcher
+echo   ganitFlow — Auto-Setup and Desktop Launcher
 echo ====================================================
 echo.
 
 if not exist "%~dp0app\main.py" (
-    echo [0/5] Repository files not found locally — downloading ganitFlow to %INSTALL_DIR%...
+    echo [0/5] Repository files not local — downloading ganitFlow to %INSTALL_DIR%...
     if not exist "%INSTALL_DIR%\app\main.py" (
         mkdir "%INSTALL_DIR%" 2>nul
-        powershell -NoProfile -Command "try { Invoke-WebRequest -Uri '%REPO_ZIP_URL%' -OutFile '%TEMP%\gf_main.zip' -UseBasicParsing; Expand-Archive -Path '%TEMP%\gf_main.zip' -DestinationPath '%TEMP%\gf_extract' -Force; $src = Get-ChildItem '%TEMP%\gf_extract' -Directory | Select-Object -First 1; Copy-Item ($src.FullName + '\*') '%INSTALL_DIR%' -Recurse -Force; Remove-Item '%TEMP%\gf_main.zip','%TEMP%\gf_extract' -Recurse -Force } catch { Write-Error $_; exit 1 }"
+        powershell -NoProfile -Command "try { Invoke-WebRequest -Uri '%REPO_ZIP_URL%' -OutFile '%TEMP%\gf_main.zip' -UseBasicParsing; Expand-Archive -Path '%TEMP%\gf_main.zip' -DestinationPath '%TEMP%\gf_extract' -Force; $src = Get-ChildItem '%TEMP%\gf_extract' -Directory | Select-Object -First 1; Copy-Item ($src.FullName + '\*') '%INSTALL_DIR%' -Recurse -Force; Remove-Item '%TEMP%\gf_main.zip','%TEMP%\sv_extract','%TEMP%\gf_extract' -Recurse -Force -ErrorAction SilentlyContinue } catch { Write-Error $_; exit 1 }"
         if errorlevel 1 (
             echo [!] Download failed. Ensure %REPO_ZIP_URL% is reachable.
             pause
@@ -24,6 +24,8 @@ if not exist "%~dp0app\main.py" (
     )
     cd /d "%INSTALL_DIR%"
 )
+
+if not exist ".env" if exist ".env.example" copy /y ".env.example" ".env" >nul
 
 where uv >nul 2>nul
 if errorlevel 1 (
@@ -53,9 +55,9 @@ if not exist "%OLLAMA_EXE%" (
 if exist "%OLLAMA_EXE%" (
     powershell -NoProfile -Command "try { Invoke-WebRequest -Uri 'http://127.0.0.1:11434/api/tags' -UseBasicParsing -TimeoutSec 2 | Out-Null; exit 0 } catch { exit 1 }"
     if errorlevel 1 (
-        echo [4/5] Starting Ollama server...
+        echo [4/5] Starting Ollama service...
         start "Ollama Service" /min "%OLLAMA_EXE%" serve
-        timeout /t 3 /nobreak >nul
+        powershell -NoProfile -Command "for($i=0;$i -lt 15;$i++){ try{ Invoke-WebRequest 'http://127.0.0.1:11434/api/tags' -UseBasicParsing -TimeoutSec 1 | Out-Null; exit 0 }catch{ Start-Sleep -Seconds 1 } }"
     )
     "%OLLAMA_EXE%" list | findstr /i "qwen2.5-coder:3b" >nul
     if errorlevel 1 (
@@ -68,9 +70,29 @@ powershell -NoProfile -Command "try { Invoke-WebRequest -Uri 'http://127.0.0.1:8
 if errorlevel 1 (
     echo [5/5] Starting ganitFlow server on http://127.0.0.1:8000 ...
     start "ganitFlow Server" /min "%CD%\.venv\Scripts\uvicorn.exe" app.main:app --host 127.0.0.1 --port 8000
-    timeout /t 3 /nobreak >nul
+    powershell -NoProfile -Command "for($i=0;$i -lt 25;$i++){ try{ $r=Invoke-WebRequest 'http://127.0.0.1:8000/api/health' -UseBasicParsing -TimeoutSec 1; if($r.StatusCode -eq 200){ exit 0 } }catch{ Start-Sleep -Seconds 1 } }; exit 1"
+    if errorlevel 1 (
+        echo [!] Server did not respond in 25s. Check the minimized ganitFlow Server window.
+        pause
+        exit /b 1
+    )
 )
 
-start "" "http://127.0.0.1:8000"
-echo Ready at http://127.0.0.1:8000
+REM Open in native-looking app window via Edge or Chrome if present, else default browser
+set "APP_BROWSER="
+for %%B in (
+    "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
+    "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+    "%ProgramFiles%\Google\Chrome\Application\chrome.exe"
+    "%LocalAppData%\Google\Chrome\Application\chrome.exe"
+) do (
+    if not defined APP_BROWSER if exist %%B set "APP_BROWSER=%%~B"
+)
+
+if defined APP_BROWSER (
+    start "" "%APP_BROWSER%" "--app=http://127.0.0.1:8000"
+) else (
+    start "" "http://127.0.0.1:8000"
+)
+echo ganitFlow is running at http://127.0.0.1:8000
 endlocal
