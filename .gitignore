@@ -8,3 +8,5 @@ temp/
 media/
 .DS_Store
 Thumbs.db
+.ganitflow_version
+.ganitflow_req_hash

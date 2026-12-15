@@ -65,25 +65,30 @@ ganitFlow/
 │   ├── config.py                 # Standalone local .env loader + ffmpeg discovery
 │   ├── main.py                   # FastAPI routes (generate, job ETA/telemetry, lessons, delete)
 │   └── pipeline.py               # Overlapped verify/audio orchestration, EMA ETA & psutil telemetry
+├── launcher/
+│   └── Program.cs                # Native WinForms splash, system tray, auto-updater, exit lifecycle
 ├── tests/
 │   └── test_sutravision.py       # Unit, OCR/PDF, AST verifier, ETA, Manim dry-run, and API tests
 ├── .env.example
 ├── .gitignore
-├── ganitFlow.exe                 # Compiled one-click Windows launcher (invokes Setup_and_Run.bat)
+├── ganitFlow.exe                 # Compiled native Windows desktop launcher (tray, auto-update, exit hook)
 ├── LICENSE
 ├── pyproject.toml
 ├── README.md
 ├── requirements.txt
-└── Setup_and_Run.bat             # Auto-setup & bootstrapper (uv, venv, Ollama, qwen2.5-coder:3b, UI)
+└── Setup_and_Run.bat             # CLI/bootstrap setup script (uv, venv, Ollama, qwen2.5-coder:3b)
 ```
 
 ---
 
 ## Installation & Quick Start
 
-### Option A: One-Click Windows Launcher (`Setup_and_Run.bat` / `ganitFlow.exe`)
+### Option A: One-Click Windows Desktop App (`ganitFlow.exe` / `Setup_and_Run.bat`)
 
-Run `ganitFlow.exe` or `Setup_and_Run.bat` inside the repository folder (or standalone—it downloads the repository archive automatically when run outside the folder). It handles `uv`, Python `3.13` `.venv`, dependencies, `Ollama`, `qwen2.5-coder:3b`, boots the FastAPI server, and opens `http://127.0.0.1:8000`.
+Run `ganitFlow.exe` directly (either inside the repository folder or standalone from a GitHub Release). On launch it:
+- Checks GitHub `main` for updates (preserving local `.env`, `.venv`, and `lessons/`) and pulls `requirements.txt` updates automatically.
+- Bootstraps `uv`, Python `3.13` `.venv`, `Ollama`, and `qwen2.5-coder:3b` on first run.
+- Starts Ollama + FastAPI silently behind a splash screen, opens a standalone borderless Edge/Chrome app window, provides a Windows system tray menu (`Open`, `Check for Updates`, `Restart Server`, `Exit`), and cleanly stops its managed FastAPI server when the app window is closed.
 
 ### Option B: Manual Setup (Cross-Platform via `uv` or `pip`)
 
