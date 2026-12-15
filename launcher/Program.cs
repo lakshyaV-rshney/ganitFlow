@@ -36,6 +36,30 @@ namespace GanitFlowLauncher
         internal const string SplashWindowTitle = "ganitFlow Startup";
         private const string MutexName = "Local\\ganitFlow_SingleInstance_v2";
 
+        internal static readonly string LogPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ganitFlow",
+            "launcher.log"
+        );
+
+        internal static void Log(string message)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(LogPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                if (File.Exists(LogPath) && new FileInfo(LogPath).Length > 131072)
+                {
+                    File.WriteAllText(LogPath, "");
+                }
+                File.AppendAllText(
+                    LogPath,
+                    string.Format("[{0:HH:mm:ss.fff}] {1}{2}", DateTime.Now, message, Environment.NewLine)
+                );
+            }
+            catch { }
+        }
+
         [STAThread]
         private static void Main()
         {
@@ -58,7 +82,7 @@ namespace GanitFlowLauncher
             {
                 if (!createdNew)
                 {
-                    // Already running: silently bring either desktop window or splash screen to front
+                    Log("Second instance detected; focusing existing window.");
                     IntPtr hwnd = NativeWin32.FindWindow(null, DesktopWindowTitle);
                     if (hwnd == IntPtr.Zero) hwnd = NativeWin32.FindWindow(null, SplashWindowTitle);
                     if (hwnd != IntPtr.Zero)
@@ -69,8 +93,10 @@ namespace GanitFlowLauncher
                     return;
                 }
 
+                Log("Launcher starting...");
                 var context = new GanitFlowContext();
                 Application.Run(context);
+                Log("Launcher exited message loop.");
             }
             finally
             {
@@ -156,7 +182,7 @@ namespace GanitFlowLauncher
 
             _statusLabel = new Label
             {
-                Text = "Checking for updates...",
+                Text = "Initializing desktop studio...",
                 ForeColor = Color.FromArgb(56, 189, 248),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Regular),
                 Size = new Size(408, 22),
@@ -306,6 +332,7 @@ namespace GanitFlowLauncher
             _exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             _installDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ganitFlow");
             _workDir = File.Exists(Path.Combine(_exeDir, "app", "main.py")) ? _exeDir : _installDir;
+            Program.Log("workDir=" + _workDir);
 
             try { _appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             catch { _appIcon = SystemIcons.Application; }
@@ -346,13 +373,17 @@ namespace GanitFlowLauncher
                 Directory.CreateDirectory(_workDir);
 
                 _splash.SetStatus("Checking GitHub for updates...");
+                Program.Log("Phase 1: CheckAndPromptUpdates");
                 CheckAndPromptUpdates(isManual: false);
                 UpdateVersionMenuText();
 
                 EnsureLocalEnvFile();
 
+                _splash.SetStatus("Verifying local AI runtime...");
+                Program.Log("Phase 2: NeedsFirstTimeSetup");
                 if (NeedsFirstTimeSetup())
                 {
+                    Program.Log("Running visible Setup_and_Run.bat --setup-only");
                     RunOnUi(() => _splash.Hide());
                     bool setupOk = RunVisibleSetupOnly();
                     if (!setupOk)
@@ -377,13 +408,15 @@ namespace GanitFlowLauncher
                 }
 
                 _splash.SetStatus("Launching ganitFlow Studio window...");
+                Program.Log("Phase 3: StartDesktopShellAndWaitForWindow");
                 if (!StartDesktopShellAndWaitForWindow())
                 {
+                    Program.Log("StartDesktopShellAndWaitForWindow returned false");
                     RunOnUi(() =>
                     {
                         _splash.Hide();
                         MessageBox.Show(
-                            "Could not open the ganitFlow WebView2 desktop window.\nRun Setup_and_Run.bat to check Python environment health.",
+                            "Could not open the ganitFlow WebView2 desktop window.\nCheck launcher.log in AppData\\Local\\ganitFlow.",
                             "ganitFlow Startup Error",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Error
@@ -394,6 +427,7 @@ namespace GanitFlowLauncher
             }
             catch (Exception ex)
             {
+                Program.Log("StartupSequence exception: " + ex);
                 RunOnUi(() =>
                 {
                     _splash.Hide();
@@ -422,7 +456,7 @@ namespace GanitFlowLauncher
             string ollama = FindOllamaExe();
             if (string.IsNullOrEmpty(ollama)) return true;
 
-            string listOut = RunHiddenCapture(ollama, "list", _workDir, 4000);
+            string listOut = RunHiddenCapture(ollama, "list", _workDir, 3500);
             if (listOut == null || listOut.IndexOf("qwen2.5-coder:3b", StringComparison.OrdinalIgnoreCase) < 0)
             {
                 return true;
@@ -451,49 +485,62 @@ namespace GanitFlowLauncher
 
         private bool CheckAndPromptUpdates(bool isManual)
         {
+            string remoteSha = FetchRemoteMainSha();
+            string remoteShortSha = !string.IsNullOrEmpty(remoteSha)
+                ? remoteSha.Substring(0, Math.Min(7, remoteSha.Length))
+                : "";
+            Program.Log("RemoteSHA=" + (string.IsNullOrEmpty(remoteSha) ? "<offline>" : remoteShortSha));
+
             string gitDir = Path.Combine(_workDir, ".git");
 
-            // Case 1: Clean git developer checkout
+            // Case 1: Developer git checkout (fast compare local HEAD vs remoteSha — zero slow git fetch unless ahead!)
             if (Directory.Exists(gitDir) && File.Exists(Path.Combine(_workDir, "app", "main.py")))
             {
-                string headSha = (RunHiddenCapture("git", "rev-parse --short HEAD", _workDir, 2500) ?? "").Trim();
-                if (!string.IsNullOrEmpty(headSha)) _currentVersionLabel = headSha;
+                string headFull = (RunHiddenCapture("git", "rev-parse HEAD", _workDir, 2000) ?? "").Trim();
+                string headShort = !string.IsNullOrEmpty(headFull) ? headFull.Substring(0, Math.Min(7, headFull.Length)) : "local";
+                _currentVersionLabel = headShort;
 
-                string dirty = RunHiddenCapture("git", "status --porcelain", _workDir, 2500);
+                if (string.IsNullOrEmpty(remoteSha) || string.Equals(remoteSha, headFull, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (isManual) ShowBalloon("ganitFlow", "Up to date (" + _currentVersionLabel + ").");
+                    return false;
+                }
+
+                string dirty = RunHiddenCapture("git", "status --porcelain", _workDir, 2000);
                 if (!string.IsNullOrWhiteSpace(dirty))
                 {
+                    Program.Log("Git workspace dirty; skipping update prompt.");
                     if (isManual) ShowBalloon("ganitFlow", "Workspace has local uncommitted edits; skipped pull.");
                     return false;
                 }
 
-                RunHiddenCapture("git", "fetch origin main --quiet", _workDir, 4500);
-                string behindStr = (RunHiddenCapture("git", "rev-list HEAD..origin/main --count", _workDir, 2500) ?? "").Trim();
+                // Confirm origin/main is actually ahead of HEAD (in case local is ahead/unpushed!)
+                RunHiddenCapture("git", "fetch origin main --quiet", _workDir, 5000);
+                string behindStr = (RunHiddenCapture("git", "rev-list HEAD..origin/main --count", _workDir, 2000) ?? "").Trim();
                 int behind = 0;
                 int.TryParse(behindStr, out behind);
-                if (behind > 0)
+                if (behind <= 0)
                 {
-                    string remoteShort = (RunHiddenCapture("git", "rev-parse --short origin/main", _workDir, 2500) ?? "origin/main").Trim();
-                    bool apply = _splash.AskUpdateOnSplash(
-                        "Update Available on GitHub",
-                        string.Format("{0} new commit(s) ready ({1} -> {2})", behind, _currentVersionLabel, remoteShort)
-                    );
-                    if (!apply) return false;
-
-                    _splash.SetStatus(string.Format("Pulling {0} commit(s)...", behind));
-                    RunHiddenCapture("git", "pull --ff-only origin main", _workDir, 15000);
-                    string newHead = (RunHiddenCapture("git", "rev-parse --short HEAD", _workDir, 2500) ?? "").Trim();
-                    if (!string.IsNullOrEmpty(newHead)) _currentVersionLabel = newHead;
-                    SyncRequirementsIfNeeded(hidden: true);
-                    if (isManual) ShowBalloon("ganitFlow Updated", "Updated cleanly to " + _currentVersionLabel + ".");
-                    return true;
+                    if (isManual) ShowBalloon("ganitFlow", "Up to date (" + _currentVersionLabel + ").");
+                    return false;
                 }
 
-                if (isManual) ShowBalloon("ganitFlow", "Up to date (" + _currentVersionLabel + ").");
-                return false;
+                bool apply = _splash.AskUpdateOnSplash(
+                    "Update Available on GitHub",
+                    string.Format("{0} new commit(s) ready ({1} -> {2})", behind, _currentVersionLabel, remoteShortSha)
+                );
+                if (!apply) return false;
+
+                _splash.SetStatus(string.Format("Pulling {0} commit(s)...", behind));
+                RunHiddenCapture("git", "pull --ff-only origin main", _workDir, 15000);
+                string newHead = (RunHiddenCapture("git", "rev-parse --short HEAD", _workDir, 2000) ?? "").Trim();
+                if (!string.IsNullOrEmpty(newHead)) _currentVersionLabel = newHead;
+                SyncRequirementsIfNeeded(hidden: true);
+                if (isManual) ShowBalloon("ganitFlow Updated", "Updated cleanly to " + _currentVersionLabel + ".");
+                return true;
             }
 
             // Case 2: Standalone install (%LOCALAPPDATA%\ganitFlow)
-            string remoteSha = FetchRemoteMainSha();
             string verFile = Path.Combine(_workDir, ".ganitflow_version");
             string localSha = File.Exists(verFile) ? File.ReadAllText(verFile).Trim() : "";
             string localShort = !string.IsNullOrEmpty(localSha) ? localSha.Substring(0, Math.Min(7, localSha.Length)) : "none";
@@ -508,19 +555,19 @@ namespace GanitFlowLauncher
                 return false;
             }
 
-            string remoteShortSha = !string.IsNullOrEmpty(remoteSha) ? remoteSha.Substring(0, Math.Min(7, remoteSha.Length)) : "main";
+            string targetLabel = string.IsNullOrEmpty(remoteShortSha) ? "main" : remoteShortSha;
             if (!missingCore)
             {
                 bool apply = _splash.AskUpdateOnSplash(
                     "Update Available on GitHub",
-                    string.Format("New build {0} available (installed: {1})", remoteShortSha, localShort)
+                    string.Format("New build {0} available (installed: {1})", targetLabel, localShort)
                 );
                 if (!apply) return false;
             }
 
             _splash.SetStatus(missingCore
-                ? "Downloading ganitFlow Studio (" + remoteShortSha + ")..."
-                : "Updating ganitFlow to " + remoteShortSha + "...");
+                ? "Downloading ganitFlow Studio (" + targetLabel + ")..."
+                : "Updating ganitFlow to " + targetLabel + "...");
 
             string tmpZip = Path.Combine(Path.GetTempPath(), "ganitFlow_main_" + Guid.NewGuid().ToString("N") + ".zip");
             string tmpExtract = Path.Combine(Path.GetTempPath(), "ganitFlow_ext_" + Guid.NewGuid().ToString("N"));
@@ -539,7 +586,7 @@ namespace GanitFlowLauncher
                 if (!string.IsNullOrEmpty(remoteSha))
                 {
                     File.WriteAllText(verFile, remoteSha);
-                    _currentVersionLabel = remoteShortSha;
+                    _currentVersionLabel = targetLabel;
                 }
                 SyncRequirementsIfNeeded(hidden: true);
                 if (isManual) ShowBalloon("ganitFlow Updated", "Updated cleanly to " + _currentVersionLabel + ".");
@@ -589,8 +636,8 @@ namespace GanitFlowLauncher
                 req.Method = "GET";
                 req.UserAgent = "ganitFlow-Launcher";
                 req.Accept = "application/vnd.github.sha";
-                req.Timeout = 3000;
-                req.ReadWriteTimeout = 3000;
+                req.Timeout = 2500;
+                req.ReadWriteTimeout = 2500;
                 using (var resp = (HttpWebResponse)req.GetResponse())
                 using (var stream = resp.GetResponseStream())
                 using (var reader = new StreamReader(stream, Encoding.UTF8))
@@ -599,8 +646,9 @@ namespace GanitFlowLauncher
                     return Regex.IsMatch(body, "^[0-9a-fA-F]{40}$") ? body : "";
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Program.Log("FetchRemoteMainSha failed: " + ex.Message);
                 return "";
             }
         }
@@ -623,6 +671,7 @@ namespace GanitFlowLauncher
             if (string.IsNullOrEmpty(uv)) return;
 
             _splash.SetStatus("Syncing desktop & Python dependencies...");
+            Program.Log("Syncing requirements.txt via uv");
             var psi = new ProcessStartInfo
             {
                 FileName = uv,
@@ -659,15 +708,20 @@ namespace GanitFlowLauncher
             _desktopProc = Process.Start(psi);
             if (_desktopProc == null) return false;
             _desktopProc.EnableRaisingEvents = true;
-            _desktopProc.Exited += (s, e) => RunOnUi(() => ShutdownAndExit());
+            _desktopProc.Exited += (s, e) =>
+            {
+                Program.Log("desktopProc exited with code " + _desktopProc.ExitCode);
+                RunOnUi(() => ShutdownAndExit());
+            };
 
-            // Keep native SplashForm visible until pywebview renders its native desktop window
-            for (int i = 0; i < 100; i++)
+            Program.Log("Started desktopProc PID=" + _desktopProc.Id + "; awaiting WebView2 HWND...");
+            for (int i = 0; i < 120; i++)
             {
                 if (_isShuttingDown || _desktopProc.HasExited) return false;
                 IntPtr desktopHwnd = NativeWin32.FindWindow(null, Program.DesktopWindowTitle);
                 if (desktopHwnd != IntPtr.Zero)
                 {
+                    Program.Log("Desktop HWND detected after " + (i * 100) + "ms");
                     Thread.Sleep(150);
                     RunOnUi(() => _splash.Hide());
                     return true;
@@ -675,7 +729,7 @@ namespace GanitFlowLauncher
                 Thread.Sleep(100);
             }
 
-            // Fallback: hide splash even if window title hadn't matched cleanly
+            Program.Log("Timed out awaiting desktop HWND; hiding splash anyway");
             RunOnUi(() => _splash.Hide());
             return !_desktopProc.HasExited;
         }
@@ -756,6 +810,7 @@ namespace GanitFlowLauncher
         {
             if (_isShuttingDown) return;
             _isShuttingDown = true;
+            Program.Log("ShutdownAndExit running");
             CleanupProcesses();
             try { if (_splash != null && !_splash.IsDisposed) _splash.Close(); } catch { }
             try { if (_trayIcon != null) _trayIcon.Dispose(); } catch { }
@@ -840,17 +895,37 @@ namespace GanitFlowLauncher
                     RedirectStandardError = true,
                     CreateNoWindow = true
                 };
+                psi.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0";
                 if (!string.IsNullOrEmpty(cwd)) psi.WorkingDirectory = cwd;
-                using (var proc = Process.Start(psi))
+
+                var sb = new StringBuilder();
+                using (var outDone = new ManualResetEventSlim(false))
+                using (var proc = new Process { StartInfo = psi })
                 {
-                    if (proc == null) return null;
-                    string output = proc.StandardOutput.ReadToEnd();
-                    proc.WaitForExit(timeoutMs);
-                    return output;
+                    proc.OutputDataReceived += (s, e) =>
+                    {
+                        if (e.Data == null) outDone.Set();
+                        else sb.AppendLine(e.Data);
+                    };
+                    proc.ErrorDataReceived += (s, e) => { };
+
+                    if (!proc.Start()) return null;
+                    proc.BeginOutputReadLine();
+                    proc.BeginErrorReadLine();
+
+                    if (!proc.WaitForExit(timeoutMs))
+                    {
+                        Program.Log("Timeout running: " + exe + " " + args);
+                        try { proc.Kill(); } catch { }
+                        return null;
+                    }
+                    outDone.Wait(500);
+                    return sb.ToString();
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                Program.Log("RunHiddenCapture error (" + exe + "): " + ex.Message);
                 return null;
             }
         }
