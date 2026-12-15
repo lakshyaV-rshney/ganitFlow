@@ -1,0 +1,133 @@
+# ganitFlow: Textbook-Grounded Open-Source AI to Verified STEM Visual Explainers
+
+[![Python 3.12-3.14](https://img.shields.io/badge/Python-3.12%E2%80%933.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Manim](https://img.shields.io/badge/Animation-Manim_Community-1E88E5)](https://www.manim.community/)
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**ganitFlow** converts pasted STEM topics, textbook PDFs, and whiteboard/book photographs into verified, synchronized, multi-language animated video explainers. Designed around prompt-grounded local inference, automated verification/repair, and offline-first low-bandwidth playback for classrooms and budget mobile devices.
+
+---
+
+## Core Architecture
+
+```text
+[1. Grounded Input]      Topic prompt + PDF (PyMuPDF) + Image OCR (RapidOCR offline)
+        │
+        ▼
+[2. Open-Source AI]      Schema-constrained Ollama (Qwen2.5-Coder-3B, local GPU/CPU)
+        │                or Hugging Face InferenceClient (Qwen2.5-Coder-32B)
+        ▼
+[3. Recheck & Repair]    LaTeX brace parity + Python AST safety + headless Manim dry-run
+        │                (feeds exact tracebacks back to AI for automatic repair)
+        │  [Concurrent]
+        ▼
+[4. Multi-Lang Voice]    Selected languages only (English, Hindi, Marathi, Tamil)
+        │                math_to_spoken() pronunciation sanitizer + Gemini TTS / Edge-TTS
+        │                -14 LUFS loudness mastering + Mutagen millisecond durations
+        ▼
+[5. Render & PWA]        Parallel isolated Manim scene workers -> clean H.264 MP4 + VTT/SRT
+                         FastAPI studio UI + network-first offline PWA player
+```
+
+### Key Technical Decisions
+
+- **Context-Grounded Local AI (Zero Rote Memorization):** Because textbook excerpts and problem statements are supplied directly in the prompt/attachment, a quantized 3B model (`qwen2.5-coder:3b`) fits inside 4 GB laptop VRAM (`Q4_K_M`) and generates schema-valid scenes via Ollama JSON-schema constrained decoding without memorizing curricula.
+- **Decoupled Voiceover vs. Mathematical Subtitles:** `math_to_spoken()` transforms compact notation (`ab=c`, `(1/2)ab`, `a^2 + b^2 = c^2`) into clear spoken prose (`"a times b equals c"`, `"one half times a times b"`) while preserving exact symbolic equations in `.vtt`/`.srt` captions.
+- **Clean Video + Default WebVTT Track:** Renders a single clean MP4 (`-sn`, `bt709`, `+faststart`) with the bottom ~22% (`y < -2.15`) mathematically reserved so captions never collide with diagrams, equations, or the `Pip` curiosity companion.
+- **Single-Render Multi-Language Delivery:** When multiple languages are selected (`English`, `Hindi`, `Marathi`, `Tamil`), dialogue turns translate and synthesize concurrently; Manim visuals render once at max scene audio duration and mux cleanly per language.
+
+---
+
+## Repository Layout
+
+```text
+ganitFlow/
+├── app/
+│   ├── ai/
+│   │   ├── router.py             # Ollama JSON-schema planner, HF InferenceClient, translation, repair
+│   │   ├── schema.py             # Pydantic v2 LessonPlan and template schemas
+│   │   └── verifier.py           # LaTeX balance, AST sandbox guard, headless Manim dry-run
+│   ├── ingestion/
+│   │   └── extractor.py          # Grounded prompt, PyMuPDF PDF + scanned fallback, RapidOCR
+│   ├── render/
+│   │   ├── audio_engine.py       # math_to_spoken(), Gemini TTS pool, Edge-TTS, -14 LUFS, Mutagen
+│   │   ├── muxer.py              # Parallel isolated Manim scene workers + clean MP4 packaging
+│   │   └── scene_builder.py      # Safe-zone templates + PipMascot compiler
+│   ├── static/
+│   │   ├── icons/                # 180px, 192px, and 512px PNG app icons
+│   │   ├── app.js
+│   │   ├── favicon.svg
+│   │   ├── index.html
+│   │   ├── site.webmanifest
+│   │   ├── style.css
+│   │   └── sw.js                 # Network-first offline PWA service worker
+│   ├── config.py                 # Standalone local .env loader + ffmpeg discovery
+│   ├── main.py                   # FastAPI routes (generate, job ETA/telemetry, lessons, delete)
+│   └── pipeline.py               # Overlapped verify/audio orchestration, EMA ETA & psutil telemetry
+├── tests/
+│   └── test_sutravision.py       # Unit, OCR/PDF, AST verifier, ETA, Manim dry-run, and API tests
+├── .env.example
+├── .gitignore
+├── ganitFlow.exe                 # Compiled one-click Windows launcher (invokes Setup_and_Run.bat)
+├── LICENSE
+├── pyproject.toml
+├── README.md
+├── requirements.txt
+└── Setup_and_Run.bat             # Auto-setup & bootstrapper (uv, venv, Ollama, qwen2.5-coder:3b, UI)
+```
+
+---
+
+## Installation & Quick Start
+
+### Option A: One-Click Windows Launcher (`Setup_and_Run.bat` / `ganitFlow.exe`)
+
+Run `ganitFlow.exe` or `Setup_and_Run.bat` inside the repository folder (or standalone—it downloads the repository archive automatically when run outside the folder). It handles `uv`, Python `3.13` `.venv`, dependencies, `Ollama`, `qwen2.5-coder:3b`, boots the FastAPI server, and opens `http://127.0.0.1:8000`.
+
+### Option B: Manual Setup (Cross-Platform via `uv` or `pip`)
+
+> Note: Python **3.12–3.14** is required (`onnxruntime` used by `rapidocr-onnxruntime` publishes wheels up to Python 3.14).
+
+```powershell
+# 1. Clone and enter repository
+git clone https://github.com/lakshyaV-rshney/ganitFlow.git
+cd ganitFlow
+
+# 2. Create isolated Python 3.13 environment and install dependencies
+uv venv --python 3.13 .venv
+uv pip install --python .venv\Scripts\python.exe -r requirements.txt
+# (Or with standard Python 3.12-3.14 pip: pip install -r requirements.txt)
+
+# 3. Install & start local open-source model via Ollama (free, offline)
+ollama pull qwen2.5-coder:3b
+ollama serve
+
+# 4. Optional: configure local .env for Gemini TTS keys or Hugging Face API
+copy .env.example .env
+
+# 5. Launch ganitFlow Studio + Offline PWA
+.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+```
+
+Open `http://127.0.0.1:8000`. Note that LaTeX equation rendering (`MathTex`) requires a TeX distribution such as MiKTeX or TeX Live on the host; when unavailable, `safe_mathtex()` falls back automatically to crisp text rendering. `ffmpeg` resolves from system `PATH` or the bundled `imageio-ffmpeg` wheel.
+
+---
+
+## Configuration (`.env`)
+
+`ganitFlow` reads **only** the local `.env` file in the repository root (`PROJECT_ROOT/.env`). All cloud keys are optional:
+
+- Without `.env`, **Ollama (`qwen2.5-coder:3b`) + Microsoft `edge-tts`** run completely free without API keys.
+- Adding `GEMINI_API_KEY` / `GEMINI_API_KEY_1..N` enables `gemini-2.5-flash-preview-tts` expressive studio narration with automatic fallback to `edge-tts`.
+- Adding `HF_TOKEN` enables Hugging Face `InferenceClient` routing when inference credits/PRO are available.
+
+---
+
+## Verification
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Developed and maintained by **Lakshya Varshney** ([GitHub](https://github.com/lakshyaV-rshney)).

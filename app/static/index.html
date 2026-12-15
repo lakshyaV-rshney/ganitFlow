@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ganitFlow — Local AI STEM Visual Explainer</title>
+  <meta name="description" content="Prompt-grounded open-source AI engine converting textbook topics, PDFs, and photos into verified Manim animations with multi-language voiceover." />
+  <meta name="theme-color" content="#0a0a0c" />
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <link rel="icon" href="/favicon.ico" sizes="32x32" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link rel="stylesheet" href="/static/style.css?v=4" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/static/favicon.svg" alt="" width="34" height="34" class="brand-icon" />
+      <div>
+        <h1>ganitFlow</h1>
+        <p class="subtitle">Textbook-Grounded Open-Source AI -&gt; Verified Manim Explainer Studio</p>
+      </div>
+    </div>
+    <div id="backend-badges" class="badges">
+      <span class="badge">Checking backends...</span>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel composer">
+      <div class="section-head">
+        <h2>Create Visual Lesson</h2>
+        <button id="sample-btn" type="button" class="secondary sm">Load Sample Prompt</button>
+      </div>
+
+      <form id="generate-form">
+        <label for="topic-prompt">Textbook Topic, Derivation, or Weak Concept</label>
+        <textarea
+          id="topic-prompt"
+          name="topic_prompt"
+          rows="5"
+          placeholder="Example: Derive the quadratic formula by completing the square on ax^2 + bx + c = 0, and explain the discriminant."
+        ></textarea>
+
+        <div class="field">
+          <label for="attachment">Optional Textbook PDF / Photo (Offline PyMuPDF + RapidOCR)</label>
+          <input id="attachment" name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md" />
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="depth">Explanation Depth</label>
+            <select id="depth" name="depth">
+              <option value="simple" selected>Simple &amp; Intuitive (3 scenes, ~90s)</option>
+              <option value="deep">Deep Derivation (5 scenes, ~150s)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="quality">Delivery Profile</label>
+            <select id="quality" name="quality">
+              <option value="low" selected>Rural / Low-Bandwidth (480p)</option>
+              <option value="medium">Classroom Balanced (720p30)</option>
+              <option value="high">Smart Board HD (1080p60)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="ai-backend">Open-Source AI Engine</label>
+            <select id="ai-backend" name="ai_backend">
+              <option value="auto" selected>Auto (Local Ollama -&gt; Cloud)</option>
+              <option value="ollama">Local Ollama (Qwen2.5-Coder-3B)</option>
+              <option value="hf">Hugging Face API (Qwen2.5-Coder-32B)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tts-engine">Voice Narration</label>
+            <select id="tts-engine" name="tts_engine">
+              <option value="auto" selected>Auto (Gemini TTS -&gt; Edge-TTS)</option>
+              <option value="gemini">Gemini 2.5 Flash TTS</option>
+              <option value="edge">Microsoft Edge-TTS (Zero-Key)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Output Languages (Generate Only Selected)</label>
+          <div id="lang-chips" class="lang-chips">
+            <label class="chip"><input type="checkbox" name="languages" value="en" checked /><span>English</span></label>
+            <label class="chip"><input type="checkbox" name="languages" value="hi" /><span>Hindi (हिन्दी)</span></label>
+            <label class="chip"><input type="checkbox" name="languages" value="mr" /><span>Marathi (मराठी)</span></label>
+            <label class="chip"><input type="checkbox" name="languages" value="ta" /><span>Tamil (தமிழ்)</span></label>
+          </div>
+        </div>
+
+        <button id="submit-btn" type="submit" class="primary full">Generate Clean Verified Explainer</button>
+      </form>
+
+      <div id="status-box" class="studio-loader hidden" aria-live="polite">
+        <div class="loader-header">
+          <div class="orbital-wrap" aria-hidden="true">
+            <svg class="orbital-svg" viewBox="0 0 64 64" width="52" height="52">
+              <ellipse class="orbit orbit-a" cx="32" cy="32" rx="25" ry="10" fill="none" stroke="#38bdf8" stroke-width="2" />
+              <ellipse class="orbit orbit-b" cx="32" cy="32" rx="25" ry="10" fill="none" stroke="#fbbf24" stroke-width="1.8" />
+              <circle class="core-glow" cx="32" cy="32" r="7" fill="#38bdf8" />
+              <circle cx="29.5" cy="30.5" r="1.3" fill="#0a0a0c" />
+              <circle cx="34.5" cy="30.5" r="1.3" fill="#0a0a0c" />
+            </svg>
+          </div>
+          <div class="loader-meta">
+            <div class="loader-title-row">
+              <strong id="status-stage">INITIALIZING</strong>
+              <span id="eta-pill" class="eta-pill">ETA ~01:30</span>
+            </div>
+            <p id="status-detail" class="loader-detail">Preparing grounded context...</p>
+            <div class="clock-row">
+              <span id="elapsed-clock">Elapsed 00:00</span>
+              <span id="sys-telemetry">CPU --% · RAM -- GB</span>
+              <span id="pct-label">3%</span>
+            </div>
+          </div>
+        </div>
+        <div class="progress-track"><div id="progress-fill" class="progress-fill"></div></div>
+        <div id="stepper" class="stepper">
+          <div class="step" data-step="0"><span>1. Ingest</span></div>
+          <div class="step" data-step="1"><span>2. AI Plan</span></div>
+          <div class="step" data-step="2"><span>3. Verify</span></div>
+          <div class="step" data-step="3"><span>4. Voice</span></div>
+          <div class="step" data-step="4"><span>5. Manim</span></div>
+        </div>
+        <p id="micro-tip" class="micro-tip">Grounding formulas strictly in your textbook input...</p>
+      </div>
+    </section>
+
+    <section class="panel viewer">
+      <div class="section-head">
+        <h2>Lesson Player &amp; Library</h2>
+        <span id="library-count" class="badge">0 lessons</span>
+      </div>
+      <div id="active-player" class="active-player empty">
+        <p>Select a lesson below or create a new clean visual explainer.</p>
+      </div>
+      <div id="lesson-list" class="lesson-list"></div>
+    </section>
+  </main>
+
+  <script src="/static/app.js?v=4"></script>
+</body>
+</html>

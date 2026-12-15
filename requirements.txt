@@ -1,0 +1,15 @@
+edge-tts>=7.3.1
+fastapi>=0.115.0
+google-genai>=1.0.0
+huggingface-hub>=0.27.0
+imageio-ffmpeg>=0.6.0
+manim>=0.19.0
+mutagen>=1.47.0
+pillow>=11.0.0
+psutil>=6.0.0
+pymupdf>=1.25.0
+python-dotenv>=1.0.0
+python-multipart>=0.0.18
+rapidocr-onnxruntime>=1.4.0
+requests>=2.32.0
+uvicorn[standard]>=0.32.0
