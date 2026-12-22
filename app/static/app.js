@@ -8,6 +8,16 @@ const STAGE_TIPS = {
 };
 
 let activeLessonId = null;
+let allLessons = [];
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.remove("hidden");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.classList.add("hidden"), 2600);
+}
 const fmtClock = (s) => {
   const n = Math.max(0, Math.round(s));
   return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
@@ -52,8 +62,8 @@ function playLesson(lesson, langKey = null) {
     ? `<div class="lang-tabs">${Object.entries(langsMap).map(([k, v]) => `<button type="button" class="lang-tab ${k === activeLg ? "active" : ""}" data-lang="${k}">${v.label || k.toUpperCase()}</button>`).join("")}</div>`
     : "";
 
-  const tel = lesson.telemetry ? ` · Avg CPU ${lesson.telemetry.avg_cpu_pct}% (Peak ${lesson.telemetry.peak_cpu_pct}%)` : "";
-  const scenesHtml = (lesson.plan?.scenes || []).map((sc, i) => `<div><strong>${i + 1}. ${sc.title}</strong> (${sc.template})</div>`).join("");
+  const durText = fmtClock(lesson.duration_sec || 0);
+  const sizeText = lf.size_mb ?? files.size_mb ?? "?";
 
   player.innerHTML = `
     <video id="lesson-video" controls preload="metadata">
@@ -65,11 +75,12 @@ function playLesson(lesson, langKey = null) {
       ${langTabsHtml}
     </div>
     <p class="subtitle">${lesson.summary}</p>
-    <div class="lesson-meta">
-      ${lesson.depth || "deep"} · ${lesson.ai_provider} (${lesson.ai_model}) · ${lesson.tts_engine} · ${lesson.duration_sec}s · ${lf.size_mb ?? files.size_mb ?? "?"} MB${tel}<br/>
-      <a href="${videoSrc}" download>Clean MP4</a> · <a href="${vttSrc}" download>VTT</a> · <a href="${srtSrc}" download>SRT</a>
+    <div class="lesson-meta">${durText} · ${sizeText} MB</div>
+    <div class="download-row">
+      <a class="dl-btn primary-dl" href="${videoSrc}" download="${lesson.id}_${activeLg}.mp4">Download MP4</a>
+      <a class="dl-btn" href="${vttSrc}" download="${lesson.id}_${activeLg}.vtt">Subtitles (.vtt)</a>
+      <a class="dl-btn" href="${srtSrc}" download="${lesson.id}_${activeLg}.srt">Subtitles (.srt)</a>
     </div>
-    <details class="script-drawer"><summary>Scenes &amp; Breakdown (${(lesson.plan?.scenes || []).length})</summary>${scenesHtml}</details>
   `;
 
   player.querySelectorAll(".lang-tab").forEach((btn) => {
@@ -85,6 +96,51 @@ function playLesson(lesson, langKey = null) {
   }
 }
 
+function attachHoldToDelete(btn, onConfirm, holdMs = 3500) {
+  let timer = null, fired = false;
+  const clear = (full = false) => {
+    if (timer) { clearTimeout(timer); timer = null; }
+    btn.classList.remove("holding");
+    if (full) { fired = false; btn.disabled = false; btn.textContent = "Hold to Delete"; }
+  };
+  const start = () => {
+    if (timer || btn.disabled) return;
+    fired = false;
+    btn.classList.add("holding");
+    timer = setTimeout(async () => {
+      fired = true; timer = null;
+      btn.classList.remove("holding");
+      btn.disabled = true;
+      await onConfirm();
+      clear(true);
+    }, holdMs);
+  };
+  btn._resetHold = () => clear(true);
+  btn.addEventListener("pointerdown", (e) => { if (e.button === 0 || e.pointerType !== "mouse") start(); });
+  ["pointerup", "pointerleave", "pointercancel", "blur"].forEach((ev) => btn.addEventListener(ev, () => { if (!fired) clear(); }));
+  btn.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) { e.preventDefault(); start(); } });
+  btn.addEventListener("keyup", (e) => { if ((e.key === "Enter" || e.key === " ") && !fired) clear(); });
+}
+
+let pendingDeleteLesson = null;
+
+function openDeleteModal(lesson) {
+  pendingDeleteLesson = lesson;
+  const modal = document.getElementById("delete-modal");
+  const desc = document.getElementById("delete-desc");
+  const holdBtn = document.getElementById("delete-hold-btn");
+  if (desc) desc.textContent = `Permanently delete "${lesson.topic_title}" and all generated video/audio files?`;
+  if (holdBtn?._resetHold) holdBtn._resetHold();
+  modal?.classList.remove("hidden");
+}
+
+function closeDeleteModal() {
+  pendingDeleteLesson = null;
+  const holdBtn = document.getElementById("delete-hold-btn");
+  if (holdBtn?._resetHold) holdBtn._resetHold();
+  document.getElementById("delete-modal")?.classList.add("hidden");
+}
+
 async function deleteLesson(lessonId) {
   const res = await fetch(`/api/lessons/${encodeURIComponent(lessonId)}`, { method: "DELETE" });
   if (!res.ok) return;
@@ -95,35 +151,46 @@ async function deleteLesson(lessonId) {
     p.innerHTML = "<p>Lesson deleted. Select another lesson or generate a new one.</p>";
   }
   await loadLessons(false);
+  showToast("Lesson deleted.");
+}
+
+function renderLessonList(query = "") {
+  const list = document.getElementById("lesson-list");
+  const countBadge = document.getElementById("library-count");
+  const q = query.trim().toLowerCase();
+  const filtered = q
+    ? allLessons.filter((l) => (l.topic_title || "").toLowerCase().includes(q) || (l.languages || []).join(" ").toLowerCase().includes(q))
+    : allLessons;
+  countBadge.textContent = `${filtered.length} lesson${filtered.length === 1 ? "" : "s"}`;
+  list.innerHTML = filtered.length ? "" : '<p class="subtitle">No matching lessons.</p>';
+  filtered.forEach((lesson) => {
+    const card = document.createElement("div");
+    card.className = `lesson-card ${lesson.id === activeLessonId ? "selected" : ""}`;
+    const langsTxt = (lesson.languages || ["en"]).map((x) => x.toUpperCase()).join("/");
+    card.innerHTML = `
+      <div class="lesson-info">
+        <strong>${lesson.topic_title}</strong>
+        <small>${langsTxt} · ${fmtClock(lesson.duration_sec || 0)} · ${lesson.files?.size_mb ?? "?"} MB</small>
+      </div>
+      <div class="lesson-actions">
+        <button type="button" class="secondary sm play-btn">Play</button>
+        <button type="button" class="danger del-card-btn" title="Delete lesson">Delete</button>
+      </div>
+    `;
+    card.querySelector(".lesson-info").onclick = () => { playLesson(lesson); renderLessonList(document.getElementById("lesson-search")?.value || ""); };
+    card.querySelector(".play-btn").onclick = () => { playLesson(lesson); renderLessonList(document.getElementById("lesson-search")?.value || ""); };
+    card.querySelector(".del-card-btn").onclick = () => openDeleteModal(lesson);
+    list.appendChild(card);
+  });
 }
 
 async function loadLessons(autoSelect = false) {
   const list = document.getElementById("lesson-list");
-  const countBadge = document.getElementById("library-count");
   try {
     const { lessons = [] } = await (await fetch("/api/lessons")).json();
-    countBadge.textContent = `${lessons.length} lesson${lessons.length === 1 ? "" : "s"}`;
-    list.innerHTML = lessons.length ? "" : '<p class="subtitle">No generated lessons yet.</p>';
-    lessons.forEach((lesson, idx) => {
-      const card = document.createElement("div");
-      card.className = `lesson-card ${lesson.id === activeLessonId ? "selected" : ""}`;
-      const langsTxt = (lesson.languages || ["en"]).map((x) => x.toUpperCase()).join("/");
-      card.innerHTML = `
-        <div class="lesson-info">
-          <strong>${lesson.topic_title}</strong>
-          <small>${lesson.depth || "std"} · ${langsTxt} · ${lesson.duration_sec}s · ${lesson.files?.size_mb ?? "?"} MB</small>
-        </div>
-        <div class="lesson-actions">
-          <button type="button" class="secondary sm play-btn">Play</button>
-          <button type="button" class="danger del-btn" title="Delete lesson">Delete</button>
-        </div>
-      `;
-      card.querySelector(".lesson-info").onclick = () => { playLesson(lesson); loadLessons(false); };
-      card.querySelector(".play-btn").onclick = () => { playLesson(lesson); loadLessons(false); };
-      card.querySelector(".del-btn").onclick = () => deleteLesson(lesson.id);
-      list.appendChild(card);
-      if (autoSelect && idx === 0) playLesson(lesson);
-    });
+    allLessons = lessons;
+    renderLessonList(document.getElementById("lesson-search")?.value || "");
+    if (autoSelect && allLessons.length) playLesson(allLessons[0]);
   } catch {
     list.innerHTML = '<p class="subtitle">Offline: cached lessons remain playable.</p>';
   }
@@ -137,10 +204,53 @@ const updateStepper = (idx, done) => {
   });
 };
 
-document.getElementById("sample-btn").onclick = () => {
-  document.getElementById("topic-prompt").value =
-    "Pythagorean Theorem: Show visually on a right triangle with sides a, b, and hypotenuse c why a^2 + b^2 = c^2, then solve an example where a = 3 and b = 4 to find c = 5.";
-};
+document.querySelectorAll(".sample-chip").forEach((chip) => {
+  chip.onclick = () => {
+    document.getElementById("topic-prompt").value = chip.dataset.prompt || "";
+    showToast(`Loaded: ${chip.textContent}`);
+  };
+});
+
+document.querySelectorAll(".seg-group").forEach((group) => {
+  const target = document.getElementById(group.dataset.target);
+  group.querySelectorAll(".seg-btn").forEach((b) => {
+    b.onclick = () => {
+      group.querySelectorAll(".seg-btn").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      if (target) target.value = b.dataset.val;
+    };
+  });
+});
+
+(() => {
+  const dz = document.getElementById("file-dropzone");
+  const inp = document.getElementById("attachment");
+  const empty = document.getElementById("dropzone-empty");
+  const sel = document.getElementById("dropzone-selected");
+  const nameEl = document.getElementById("dropzone-name");
+  const clr = document.getElementById("file-clear");
+  if (!dz || !inp) return;
+  const sync = () => {
+    const f = inp.files?.[0];
+    empty?.classList.toggle("hidden", !!f);
+    sel?.classList.toggle("hidden", !f);
+    if (nameEl && f) nameEl.textContent = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} KB)`;
+  };
+  inp.addEventListener("change", sync);
+  clr?.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); inp.value = ""; sync(); });
+  dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+  dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+  dz.addEventListener("drop", (e) => {
+    e.preventDefault(); dz.classList.remove("dragover");
+    if (e.dataTransfer?.files?.length) { inp.files = e.dataTransfer.files; sync(); }
+  });
+})();
+
+document.getElementById("topic-prompt")?.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.key === "Enter") document.getElementById("generate-form")?.requestSubmit();
+});
+
+document.getElementById("lesson-search")?.addEventListener("input", (e) => renderLessonList(e.target.value));
 
 document.getElementById("generate-form").onsubmit = async (e) => {
   e.preventDefault();
@@ -279,7 +389,15 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("settings-btn").onclick = openSettingsModal;
   document.getElementById("settings-close").onclick = closeSettingsModal;
   document.getElementById("settings-modal").onclick = (e) => { if (e.target.id === "settings-modal") closeSettingsModal(); };
-  window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettingsModal(); });
+  document.getElementById("delete-cancel").onclick = closeDeleteModal;
+  document.getElementById("delete-modal").onclick = (e) => { if (e.target.id === "delete-modal") closeDeleteModal(); };
+  attachHoldToDelete(document.getElementById("delete-hold-btn"), async () => {
+    if (pendingDeleteLesson) await deleteLesson(pendingDeleteLesson.id);
+    closeDeleteModal();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { closeSettingsModal(); closeDeleteModal(); }
+  });
 
   document.getElementById("clear-gemini-btn").onclick = () => {
     clearGeminiRequested = true;
@@ -322,6 +440,7 @@ window.addEventListener("DOMContentLoaded", () => {
       renderSettingsSnapshot(data.settings);
       await loadHealth();
       msg.textContent = "Saved to .env and applied live.";
+      showToast("Settings saved.");
     } catch (err) {
       msg.textContent = `Error: ${err.message}`;
     } finally {

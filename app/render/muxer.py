@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.ai.schema import LessonPlan
-from app.config import QUALITY_PROFILES, find_ffmpeg
+from app.config import QUALITY_PROFILES, find_ffmpeg, silent_subprocess_kwargs
 from app.render.audio_engine import SUPPORTED_LANGUAGES
 
 
@@ -43,8 +43,8 @@ def render_and_mux_lesson(
         w_media = media_dir / f"w_{s_idx:02d}"
         w_media.mkdir(parents=True, exist_ok=True)
         proc = subprocess.run(
-            [sys.executable, "-m", "manim", profile.flag, "--media_dir", str(w_media), str(script_path), cls_name],
-            capture_output=True, text=True, timeout=600,
+            [sys.executable, "-m", "manim", profile.flag, "-v", "ERROR", "--progress_bar", "none", "--media_dir", str(w_media), str(script_path), cls_name],
+            capture_output=True, text=True, timeout=600, **silent_subprocess_kwargs(),
         )
         if proc.returncode != 0:
             raise RuntimeError(f"Manim render failed on {cls_name}:\n{(proc.stderr or proc.stdout)[-1500:]}")
@@ -71,12 +71,12 @@ def render_and_mux_lesson(
             seg_mp4 = segments_dir / f"seg_{lg}_{s_idx:02d}_{spec.id}.mp4"
             subprocess.run(
                 [
-                    ffmpeg_bin, "-y", "-i", str(raw_map[s_idx]), "-i", str(sc_audio),
+                    ffmpeg_bin, "-y", "-loglevel", "error", "-nostats", "-i", str(raw_map[s_idx]), "-i", str(sc_audio),
                     "-c:v", "libx264", "-preset", "veryfast", "-crf", str(profile.crf), "-pix_fmt", "yuv420p",
                     "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                     "-af", "apad", "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-sn", "-shortest", str(seg_mp4),
                 ],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_subprocess_kwargs(),
             )
             seg_paths.append(seg_mp4)
 
@@ -90,8 +90,8 @@ def render_and_mux_lesson(
         shutil.copy2(audio_dir / lg_meta["vtt"], vtt_dst)
 
         subprocess.run(
-            [ffmpeg_bin, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", "-sn", "-movflags", "+faststart", str(clean_mp4)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [ffmpeg_bin, "-y", "-loglevel", "error", "-nostats", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c", "copy", "-sn", "-movflags", "+faststart", str(clean_mp4)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_subprocess_kwargs(),
         )
         done_steps += 1
         if on_progress:

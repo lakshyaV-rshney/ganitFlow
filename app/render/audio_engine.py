@@ -17,10 +17,10 @@ import edge_tts
 from mutagen.mp3 import MP3
 
 from app.ai.schema import LessonPlan
-from app.config import find_ffmpeg, load_gemini_keys
+from app.config import find_ffmpeg, load_gemini_keys, silent_subprocess_kwargs
 
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash-preview-tts"
-TURN_PAUSE_SEC = 0.18
+TURN_PAUSE_SEC = 0.45
 AUDIO_FILTER = "highpass=f=85,acompressor=threshold=-18dB:ratio=3:attack=5:release=80,loudnorm=I=-14:TP=-1.0:LRA=7"
 
 SUPPORTED_LANGUAGES = {
@@ -46,9 +46,10 @@ def math_to_spoken(text: str, lang: str = "en") -> str:
     if lang == "en":
         for frac, word in ((r"\(?\b1\s*/\s*2\b\)?", " one half "), (r"\(?\b1\s*/\s*3\b\)?", " one third "), (r"\(?\b1\s*/\s*4\b\)?", " one quarter "), (r"\(?\b3\s*/\s*4\b\)?", " three quarters ")):
             s = re.sub(frac, word, s)
-    s = re.sub(r"([A-Za-z0-9\)])\^2\b", r"\1 squared", s)
-    s = re.sub(r"([A-Za-z0-9\)])\^3\b", r"\1 cubed", s)
-    s = re.sub(r"([A-Za-z0-9\)])\^\{?([A-Za-z0-9+\-]+)\}?", r"\1 to the power \2", s)
+    s = re.sub(r"([A-Za-z0-9\)])\s*\^\s*2\b", r"\1 squared", s)
+    s = re.sub(r"([A-Za-z0-9\)])\s*\^\s*3\b", r"\1 cubed", s)
+    s = re.sub(r"([A-Za-z0-9\)])\s*\^\s*\{?([A-Za-z0-9+\-]+)\}?", r"\1 to the power \2", s)
+    s = s.replace("^", " to the power ")
     s = re.sub(r"\b([A-Za-z])_\{?([0-9]+)\}?", r"\1 sub \2", s)
 
     split_pair = lambda p: f"{p[0]} times {p[1]}"
@@ -60,8 +61,24 @@ def math_to_spoken(text: str, lang: str = "en") -> str:
     for sym, op in (("<=", " is less than or equal to "), (">=", " is greater than or equal to "), ("!=", " is not equal to "), ("=>", " implies "), ("->", " goes to "), ("=", " equals "), ("+", " plus "), ("*", " times ")):
         s = s.replace(sym, op)
     s = re.sub(r"(?<=\w)\s*/\s*(?=\w)", " divided by ", s)
-    s = re.sub(r"(?<=\d)\s*-\s*(?=\d)", " minus ", s)
+    s = re.sub(r"(?<!-\d)(?<=\d)\s*-\s*(?=\d(?!-))", " minus ", s)
+    # Add natural sentence breaks between comma-separated variable assignments (e.g. "a = 5, b = 7")
+    s = re.sub(r",\s+(?=[A-Za-z0-9]+\s+equals\b)", ". ", s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+def sanitize_subtitle_text(caption: str, speaker: str = "teacher", lang: str = "en") -> str:
+    """Produce clean, symbol-free subtitle text while preserving Devanagari/Tamil combining marks."""
+    spoken_form = math_to_spoken(caption or "", lang=lang)
+    if lang == "en":
+        cleaned = re.sub(r"[^\w\s]", " ", spoken_form).replace("_", " ")
+    else:
+        # Strip punctuation & math symbols without dropping Unicode combining vowel marks (matras)
+        cleaned = re.sub(r"[!\"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~।॥—–“”‘’]+", " ", spoken_form)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if speaker == "pip" and cleaned:
+        return f"Pip {cleaned}"
+    return cleaned
 
 
 def _write_pcm_as_wav(raw_bytes: bytes, mime_type: str, out_wav: Path) -> None:
@@ -81,8 +98,8 @@ def _write_pcm_as_wav(raw_bytes: bytes, mime_type: str, out_wav: Path) -> None:
 
 def _ffmpeg_master(src: Path, dst: Path, ffmpeg_bin: str) -> None:
     subprocess.run(
-        [ffmpeg_bin, "-y", "-i", str(src), "-af", AUDIO_FILTER, "-ar", "48000", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "192k", str(dst)],
-        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        [ffmpeg_bin, "-y", "-loglevel", "error", "-nostats", "-i", str(src), "-af", AUDIO_FILTER, "-ar", "48000", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "192k", str(dst)],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_subprocess_kwargs(),
     )
 
 
@@ -107,11 +124,16 @@ class _GeminiKeyPool:
             return False
         lang_name = SUPPORTED_LANGUAGES.get(lang, SUPPORTED_LANGUAGES["en"])["gemini_lang"]
         voice = "Leda" if speaker == "pip" else "Kore"
-        directive = (
-            f"Speak warmly, crisply, and naturally in {lang_name} like an engaging STEM teacher:"
-            if speaker != "pip"
-            else f"Speak brightly and curiously in {lang_name} like a student asking a question:"
-        )
+        role = "curious student asking a question" if speaker == "pip" else "engaging STEM teacher"
+        tone = "brightly and curiously" if speaker == "pip" else "warmly and crisply"
+        if lang == "en":
+            directive = (
+                f"Speak strictly in clear, neutral English (never switch to Spanish or any other language), {tone}, "
+                f"at a steady unhurried pace with clear pauses at commas and periods, pronouncing single letters "
+                f"(a, b, c, x, y) by their English names, like a {role}:"
+            )
+        else:
+            directive = f"Speak {tone} at a steady unhurried pace in {lang_name} like a {role}:"
         with self._lock:
             n = len(self._clients)
             off = start_idx % n if n else 0
@@ -145,7 +167,7 @@ class _GeminiKeyPool:
 async def _synthesize_edge_mp3(text: str, speaker: str, lang: str, out_mp3: Path) -> bool:
     lcfg = SUPPORTED_LANGUAGES.get(lang, SUPPORTED_LANGUAGES["en"])
     voice = lcfg["pip"] if speaker == "pip" else lcfg["teacher"]
-    rate, pitch = ("+5%", "+6Hz") if speaker == "pip" else ("+6%", "+4Hz")
+    rate, pitch = ("-4%", "+2Hz") if speaker == "pip" else ("-4%", "+0Hz")
     for attempt in range(3):
         try:
             await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch, volume="+15%").save(str(out_mp3))
@@ -157,22 +179,28 @@ async def _synthesize_edge_mp3(text: str, speaker: str, lang: str, out_mp3: Path
 
 
 def _concat_scene_turns(turn_mp3s: List[Path], out_mp3: Path, ffmpeg_bin: str) -> None:
+    """Concatenate scene turns with inter-turn pauses and master to -14 LUFS in a single ffmpeg pass."""
     if len(turn_mp3s) == 1:
         _ffmpeg_master(turn_mp3s[0], out_mp3, ffmpeg_bin)
         return
-    with tempfile.TemporaryDirectory() as td:
-        tmp = Path(td)
-        silence = tmp / "pause.mp3"
-        subprocess.run([ffmpeg_bin, "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo", "-t", str(TURN_PAUSE_SEC), "-c:a", "libmp3lame", "-b:a", "192k", str(silence)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        lines = []
-        for idx, clip in enumerate(turn_mp3s):
-            lines.append(f"file '{clip.as_posix()}'")
-            if idx < len(turn_mp3s) - 1:
-                lines.append(f"file '{silence.as_posix()}'")
-        list_file, joined = tmp / "concat.txt", tmp / "joined.mp3"
-        list_file.write_text("\n".join(lines), encoding="utf-8")
-        subprocess.run([ffmpeg_bin, "-y", "-f", "concat", "-safe", "0", "-i", str(list_file), "-c", "copy", str(joined)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        _ffmpeg_master(joined, out_mp3, ffmpeg_bin)
+    cmd = [ffmpeg_bin, "-y", "-loglevel", "error", "-nostats"]
+    for clip in turn_mp3s:
+        cmd.extend(["-i", str(clip)])
+    filters = []
+    streams = []
+    for idx in range(len(turn_mp3s)):
+        if idx < len(turn_mp3s) - 1:
+            filters.append(f"[{idx}:a]apad=pad_dur={TURN_PAUSE_SEC}[a{idx}]")
+            streams.append(f"[a{idx}]")
+        else:
+            streams.append(f"[{idx}:a]")
+    filters.append(f"{''.join(streams)}concat=n={len(turn_mp3s)}:v=0:a=1[joined]")
+    filters.append(f"[joined]{AUDIO_FILTER}[out]")
+    cmd.extend([
+        "-filter_complex", ";".join(filters),
+        "-map", "[out]", "-ar", "48000", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "192k", str(out_mp3),
+    ])
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_subprocess_kwargs())
 
 
 def _fmt_ts(seconds: float, sep: str) -> str:
@@ -259,7 +287,7 @@ async def synthesize_multilang_audio(
             local_t = 0.0
             for t_i, trn in enumerate(sc_map[sc.id]):
                 dur = per_lang_scene[lg][s_i][t_i][1]
-                lbl = f"[{trn['speaker'].upper()}] {trn['caption']}" if trn["speaker"] == "pip" else trn["caption"]
+                lbl = sanitize_subtitle_text(trn.get("caption") or trn.get("spoken") or "", trn.get("speaker", "teacher"), lg)
                 srt_lines.append(f"{sub_idx}\n{_fmt_ts(cursor + local_t, ',')} --> {_fmt_ts(cursor + local_t + dur, ',')}\n{lbl}\n")
                 vtt_lines.append(f"{_fmt_ts(cursor + local_t, '.')} --> {_fmt_ts(cursor + local_t + dur, '.')}\n{lbl}\n")
                 sub_idx += 1

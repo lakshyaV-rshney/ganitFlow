@@ -13,6 +13,7 @@ MANIM_HEADER = '''"""Auto-generated verified SutraVision Manim script (reserved 
 from __future__ import annotations
 
 import math
+import re
 import numpy as np
 from manim import *
 
@@ -36,19 +37,50 @@ STAGE_TOP_MAX_Y = 3.55
 UI_FONT = "Segoe UI"
 
 
-def safe_mathtex(tex: str, font_size: int = 36, color: str = CRISP_WHITE):
-    """Render crisp vector MathTex (stroke_width=0.75) with safe Text fallback."""
+_SUP_MAP = str.maketrans("0123456789+-=()nijk", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿⁱʲᵏ")
+_SUB_MAP = str.maketrans("0123456789+-=()", "₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎")
+
+
+def _clean_tex(tex: str) -> str:
+    """Repair accidental JSON control-escape collisions before passing to LaTeX."""
+    bs = chr(92)
+    s = (tex or "").replace(chr(8), bs + "b").replace(chr(12), bs + "f").replace(chr(13), bs + "r")
+    s = re.sub("\\t(?=(?:ext|imes|heta|au|an|riangle|op|o)\\b)", bs + bs + "t", s)
+    return s.replace(chr(9), " ").replace("$", "").strip()
+
+
+def format_math_for_text(content: str) -> str:
+    """Convert inline LaTeX / caret exponents into crisp Unicode math via pylatexenc + Unicode maps."""
+    s = _clean_tex(content)
+    s = re.sub(r"\\\\frac\\{([^{}]+)\\}\\{([^{}]+)\\}", r"(\\1)/(\\2)", s)
+    s = re.sub(r"\\\\boxed\\{([^{}]+)\\}", r"[\\1]", s)
+    s = re.sub(r"\\^\\{([0-9+\\-=()nijk]+)\\}", lambda m: m.group(1).translate(_SUP_MAP), s)
+    s = re.sub(r"\\^([0-9nijk])", lambda m: m.group(1).translate(_SUP_MAP), s)
+    s = re.sub(r"_\\{([0-9+\\-=()]+)\\}", lambda m: m.group(1).translate(_SUB_MAP), s)
+    s = re.sub(r"_([0-9])", lambda m: m.group(1).translate(_SUB_MAP), s)
     try:
-        mob = MathTex(tex, font_size=font_size, color=color, stroke_width=0.75, fill_opacity=1.0)
+        from pylatexenc.latex2text import LatexNodes2Text
+
+        s = LatexNodes2Text().latex_to_text(s)
     except Exception:
-        mob = Text(tex, font=UI_FONT, font_size=max(20, int(font_size * 0.62)), color=color)
+        pass
+    return re.sub(r"\\s{2,}", " ", s).strip()
+
+
+def safe_mathtex(tex: str, font_size: int = 36, color: str = CRISP_WHITE):
+    """Render crisp vector MathTex (stroke_width=0.75) with safe Unicode Text fallback."""
+    cleaned = _clean_tex(tex)
+    try:
+        mob = MathTex(cleaned, font_size=font_size, color=color, stroke_width=0.75, fill_opacity=1.0)
+    except Exception:
+        mob = Text(format_math_for_text(cleaned), font=UI_FONT, font_size=max(20, int(font_size * 0.62)), color=color)
     if mob.width > SAFE_WIDTH:
         mob.scale_to_fit_width(SAFE_WIDTH)
     return mob
 
 
 def safe_text(content: str, font_size: int = 24, color: str = CRISP_WHITE, max_w: float = SAFE_WIDTH, weight=NORMAL):
-    mob = Text(content, font=UI_FONT, font_size=font_size, color=color, weight=weight)
+    mob = Text(format_math_for_text(content), font=UI_FONT, font_size=font_size, color=color, weight=weight)
     if mob.width > max_w:
         mob.scale_to_fit_width(max_w)
     return mob

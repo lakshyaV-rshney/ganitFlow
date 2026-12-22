@@ -183,6 +183,10 @@ class TestManimDryRunAndAPI(unittest.TestCase):
         self.assertIn("eta-pill", index_res.text)
         self.assertIn("lang-chips", index_res.text)
         self.assertIn("settings-modal", index_res.text)
+        self.assertIn("delete-modal", index_res.text)
+        self.assertIn("delete-hold-btn", index_res.text)
+        self.assertIn("file-dropzone", index_res.text)
+        self.assertIn("lesson-search", index_res.text)
         self.assertEqual(client.get("/favicon.ico").status_code, 200)
 
         settings_res = client.get("/api/settings")
@@ -214,7 +218,51 @@ class TestManimDryRunAndAPI(unittest.TestCase):
         self.assertEqual(math_to_spoken("ab=c"), "a times b equals c")
         self.assertEqual(math_to_spoken("Area is (1/2)ab"), "Area is one half times a times b")
         self.assertEqual(math_to_spoken("a^2 + b^2 = c^2"), "a squared plus b squared equals c squared")
+        self.assertEqual(math_to_spoken("a ^ 2 + b ^ 2"), "a squared plus b squared")
+        self.assertNotIn("^", math_to_spoken("x ^ y"))
+        self.assertIn("a equals 5. b equals 7", math_to_spoken("a = 5, b = 7"))
+        self.assertIn("3-4-5", math_to_spoken("Check a 3-4-5 triangle."))
         self.assertIn("is at", math_to_spoken("The box is at rest as we check."))
+
+        from app.render.audio_engine import sanitize_subtitle_text
+        sub = sanitize_subtitle_text("Right triangles obey a^2 + b^2 = c^2!", speaker="pip")
+        self.assertEqual(sub, "Pip Right triangles obey a squared plus b squared equals c squared")
+        self.assertTrue(all(ch.isalnum() or ch.isspace() for ch in sub))
+        hi_sub = sanitize_subtitle_text("पाइथागोरस प्रमेय लागू होता है।", speaker="teacher", lang="hi")
+        self.assertIn("पाइथागोरस", hi_sub)
+        self.assertIn("प्रमेय", hi_sub)
+
+        import subprocess
+        from app.config import find_ffmpeg, silent_subprocess_kwargs
+        from app.render.audio_engine import _concat_scene_turns
+        ff = find_ffmpeg()
+        with tempfile.TemporaryDirectory() as td:
+            p1, p2, out = Path(td) / "a.mp3", Path(td) / "b.mp3", Path(td) / "out.mp3"
+            for p in (p1, p2):
+                subprocess.run([ff, "-y", "-f", "lavfi", "-i", "sine=f=440:d=0.4", "-ar", "48000", "-ac", "2", "-c:a", "libmp3lame", str(p)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_subprocess_kwargs())
+            _concat_scene_turns([p1, p2], out, ff)
+            self.assertTrue(out.exists() and out.stat().st_size > 500)
+
+    def test_latex_escape_recovery_and_guardrails(self):
+        # Single-backslash \boxed{5} inside JSON turns into \x08oxed{5} -> must be recovered
+        raw = '{"topic_title": "Test", "scenes": [], "step": "\\boxed{5}"}'
+        obj = extract_json_object(raw)
+        self.assertEqual(obj["step"], "\\boxed{5}")
+
+        bad_plan = LessonPlan.model_validate(SAMPLE_PLAN_DICT)
+        bad_plan.scenes[2].params["steps"] = ["c = \x08oxed{5}"]
+        report = verify_lesson_plan(bad_plan)
+        self.assertFalse(report.ok)
+        self.assertTrue(any("control character" in i or "corrupted escape" in i for i in report.issues))
+
+        from app.render.scene_builder import MANIM_HEADER
+
+        ns = {}
+        exec(compile(MANIM_HEADER, "<manim_header>", "exec"), ns)
+        formatted = ns["format_math_for_text"]("Pythagorean Theorem: a^2 + b^2 = c^2")
+        self.assertEqual(formatted, "Pythagorean Theorem: a² + b² = c²")
+        self.assertNotIn("^", formatted)
+        self.assertEqual(ns["_clean_tex"]("c = \x08oxed{5}"), r"c = \boxed{5}")
 
     def test_local_env_settings_roundtrip_and_masking(self):
         import os

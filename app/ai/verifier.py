@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import List, Set
 
 from app.ai.schema import LessonPlan
+from app.config import silent_subprocess_kwargs
 
 SAFE_MATH_NAMES: Set[str] = {
     "x",
@@ -40,6 +41,11 @@ class VerificationReport:
         return "\n".join(self.issues) if self.issues else "All verification checks passed."
 
 
+def _has_control_chars(text: str) -> bool:
+    """Detect ASCII control characters (e.g. \\x08 from unescaped \\boxed or \\x0c from \\frac)."""
+    return any(ord(ch) < 32 and ch not in ("\n", "\r", "\t") for ch in text)
+
+
 def _check_balanced_braces(tex: str) -> bool:
     depth = 0
     escaped = False
@@ -60,7 +66,7 @@ def _check_balanced_braces(tex: str) -> bool:
 
 
 def validate_math_expression(expr: str) -> List[str]:
-    """Ensure graph expressions contain only safe arithmetic + basic math functions in x."""
+    """Ensure graph expressions parse cleanly via SymPy and contain only safe functions in x."""
     issues: List[str] = []
     try:
         tree = ast.parse(expr, mode="eval")
@@ -75,6 +81,20 @@ def validate_math_expression(expr: str) -> List[str]:
         elif isinstance(node, ast.Call):
             if not isinstance(node.func, ast.Name) or node.func.id not in SAFE_MATH_NAMES:
                 issues.append(f"Graph expression '{expr}' uses unsupported function call.")
+    if not issues:
+        try:
+            import sympy as sp
+            from sympy.parsing.sympy_parser import parse_expr
+
+            safe_locals = {
+                "x": sp.Symbol("x", real=True),
+                "sin": sp.sin, "cos": sp.cos, "tan": sp.tan,
+                "exp": sp.exp, "sqrt": sp.sqrt, "abs": sp.Abs,
+                "log": sp.log, "pi": sp.pi, "e": sp.E,
+            }
+            parse_expr(expr, local_dict=safe_locals, evaluate=False)
+        except Exception as exc:
+            issues.append(f"SymPy validation failed for '{expr}': {exc}")
     return issues
 
 
@@ -98,17 +118,31 @@ def audit_python_ast(source_code: str) -> List[str]:
 
 
 def verify_lesson_plan(plan: LessonPlan) -> VerificationReport:
-    """Validate LaTeX balance, graph ASTs, and snippet safety before invoking Manim."""
+    """Validate LaTeX balance, control-char escapes, graph ASTs, audio hygiene, and depth before invoking Manim."""
     issues: List[str] = []
+
+    if len(plan.scenes) < 3:
+        issues.append(f"Lesson plan only has {len(plan.scenes)} scene(s); need at least 3 for a complete explanation.")
 
     for scene in plan.scenes:
         params = scene.params or {}
+        if _has_control_chars(scene.title):
+            issues.append(f"Scene '{scene.id}' title contains corrupted control characters: {repr(scene.title)}")
+
+        for t_idx, turn in enumerate(scene.turns):
+            if len((turn.spoken or "").strip().split()) < 3:
+                issues.append(f"Scene '{scene.id}' turn {t_idx} spoken text is too short to teach clearly.")
+            if _has_control_chars(turn.spoken or "") or _has_control_chars(turn.caption or ""):
+                issues.append(f"Scene '{scene.id}' turn {t_idx} contains corrupted control characters.")
+
         if scene.template == "equation_steps":
             steps = params.get("steps") or []
             if not isinstance(steps, list) or not steps:
                 issues.append(f"Scene '{scene.id}' (equation_steps) missing non-empty 'steps' list.")
             for step in steps:
                 s = str(step)
+                if _has_control_chars(s):
+                    issues.append(f"Scene '{scene.id}' has corrupted escape/control character in step: {repr(s)}")
                 if not _check_balanced_braces(s):
                     issues.append(f"Scene '{scene.id}' has unbalanced LaTeX braces in: {s}")
                 if s.count("$") % 2 != 0:
@@ -116,6 +150,8 @@ def verify_lesson_plan(plan: LessonPlan) -> VerificationReport:
 
         elif scene.template == "title_hook":
             tex = str(params.get("highlight_tex") or "")
+            if _has_control_chars(tex):
+                issues.append(f"Scene '{scene.id}' highlight_tex contains corrupted control characters: {repr(tex)}")
             if tex and not _check_balanced_braces(tex):
                 issues.append(f"Scene '{scene.id}' title_hook has unbalanced braces in '{tex}'.")
 
@@ -153,22 +189,28 @@ def dry_run_manim_file(script_path: Path, media_dir: Path, scene_names: List[str
     if not scene_names:
         return VerificationReport(ok=False, issues=["No Manim scene class compiled."])
 
-    # Render a single still frame of the opening scene cleanly inside temp media_dir to validate LaTeX + Manim runtime
-    cmd = [
-        sys.executable,
-        "-m",
-        "manim",
-        "-ql",
-        "-s",
-        "--media_dir",
-        str(media_dir),
-        str(script_path),
-        scene_names[0],
-    ]
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
-    if proc.returncode != 0:
-        err = (proc.stderr or proc.stdout or "Unknown Manim error")[-1000:]
-        return VerificationReport(ok=False, issues=[f"Manim dry-run failed for {scene_names[0]}:\n{err}"])
+    # Render still frames for the opening scene and any equation_steps scenes to validate all LaTeX + Manim runtime
+    targets = [scene_names[0]] + [n for n in scene_names[1:] if "equation" in n or "solution" in n or "steps" in n]
+    for target in targets:
+        cmd = [
+            sys.executable,
+            "-m",
+            "manim",
+            "-ql",
+            "-s",
+            "-v",
+            "ERROR",
+            "--progress_bar",
+            "none",
+            "--media_dir",
+            str(media_dir),
+            str(script_path),
+            target,
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180, **silent_subprocess_kwargs())
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "Unknown Manim error")[-1000:]
+            return VerificationReport(ok=False, issues=[f"Manim dry-run failed for {target}:\n{err}"])
 
     # Confirm a non-blank keyframe PNG was actually written
     pngs = list((media_dir / "images").rglob("*.png")) if (media_dir / "images").exists() else []

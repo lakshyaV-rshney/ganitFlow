@@ -11,7 +11,10 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png" />
   <link rel="manifest" href="/site.webmanifest" />
-  <link rel="stylesheet" href="/static/style.css?v=5" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/style.css?v=6" />
 </head>
 <body>
   <header class="topbar">
@@ -34,7 +37,14 @@
     <section class="panel composer">
       <div class="section-head">
         <h2>Create Visual Lesson</h2>
-        <button id="sample-btn" type="button" class="secondary sm">Load Sample Prompt</button>
+        <span class="kbd-hint">Ctrl + Enter</span>
+      </div>
+
+      <div class="sample-chips" aria-label="Sample STEM topics">
+        <button type="button" class="sample-chip" data-prompt="Derive and visualize the Pythagorean Theorem a^2 + b^2 = c^2 with a worked 3-4-5 right triangle example.">Pythagorean Theorem</button>
+        <button type="button" class="sample-chip" data-prompt="Derive the quadratic formula by completing the square on ax^2 + bx + c = 0, then solve x^2 - 5x + 6 = 0.">Quadratic Formula</button>
+        <button type="button" class="sample-chip" data-prompt="Explain Ohm's Law V = I * R using circuit intuition and calculate current for a 12V battery across a 4 ohm resistor.">Ohm's Law</button>
+        <button type="button" class="sample-chip" data-prompt="Explain derivatives as instantaneous slope on f(x) = x^2 and compute f'(3) step by step.">Derivatives</button>
       </div>
 
       <form id="generate-form">
@@ -42,30 +52,42 @@
         <textarea
           id="topic-prompt"
           name="topic_prompt"
-          rows="5"
-          placeholder="Example: Derive the quadratic formula by completing the square on ax^2 + bx + c = 0, and explain the discriminant."
+          rows="4"
+          placeholder="Paste a theorem, textbook paragraph, or derivation to turn into a verified Manim explainer..."
         ></textarea>
 
         <div class="field">
           <label for="attachment">Optional Textbook PDF / Photo (Offline PyMuPDF + RapidOCR)</label>
-          <input id="attachment" name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md" />
+          <div id="file-dropzone" class="dropzone">
+            <input id="attachment" name="attachment" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.md" />
+            <div id="dropzone-empty" class="dropzone-content">
+              <strong>Drop PDF or whiteboard photo here</strong>
+              <span>or click to browse · .pdf, .png, .jpg, .webp, .txt</span>
+            </div>
+            <div id="dropzone-selected" class="dropzone-selected hidden">
+              <span id="dropzone-name" class="dropzone-name"></span>
+              <button id="file-clear" type="button" class="secondary sm" aria-label="Clear selected file">Clear</button>
+            </div>
+          </div>
         </div>
 
         <div class="grid-2">
           <div class="field">
-            <label for="depth">Explanation Depth</label>
-            <select id="depth" name="depth">
-              <option value="simple" selected>Simple &amp; Intuitive (3 scenes, ~90s)</option>
-              <option value="deep">Deep Derivation (5 scenes, ~150s)</option>
-            </select>
+            <label>Explanation Depth</label>
+            <input id="depth" name="depth" type="hidden" value="simple" />
+            <div class="seg-group" data-target="depth">
+              <button type="button" class="seg-btn active" data-val="simple">Simple · ~90s</button>
+              <button type="button" class="seg-btn" data-val="deep">Deep · ~150s</button>
+            </div>
           </div>
           <div class="field">
-            <label for="quality">Delivery Profile</label>
-            <select id="quality" name="quality">
-              <option value="low" selected>Rural / Low-Bandwidth (480p)</option>
-              <option value="medium">Classroom Balanced (720p30)</option>
-              <option value="high">Smart Board HD (1080p60)</option>
-            </select>
+            <label>Delivery Profile</label>
+            <input id="quality" name="quality" type="hidden" value="low" />
+            <div class="seg-group" data-target="quality">
+              <button type="button" class="seg-btn active" data-val="low">480p</button>
+              <button type="button" class="seg-btn" data-val="medium">720p</button>
+              <button type="button" class="seg-btn" data-val="high">1080p</button>
+            </div>
           </div>
         </div>
 
@@ -120,7 +142,7 @@
             <p id="status-detail" class="loader-detail">Preparing grounded context...</p>
             <div class="clock-row">
               <span id="elapsed-clock">Elapsed 00:00</span>
-              <span id="sys-telemetry">CPU --% · RAM -- GB</span>
+              <span id="sys-telemetry" class="hidden"></span>
               <span id="pct-label">3%</span>
             </div>
           </div>
@@ -145,6 +167,7 @@
       <div id="active-player" class="active-player empty">
         <p>Select a lesson below or create a new clean visual explainer.</p>
       </div>
+      <input id="lesson-search" class="library-search" type="search" placeholder="Filter lessons by topic or language..." aria-label="Filter saved lessons" />
       <div id="lesson-list" class="lesson-list"></div>
     </section>
   </main>
@@ -205,6 +228,23 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=5"></script>
+  <div id="delete-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+    <div class="modal-card delete-modal-card">
+      <div class="section-head">
+        <div>
+          <h2 id="delete-title">Delete Lesson?</h2>
+          <p id="delete-desc" class="subtitle">This permanently removes the lesson and its video/audio files.</p>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="delete-cancel" type="button" class="secondary sm">Cancel</button>
+        <button id="delete-hold-btn" type="button" class="danger del-btn" title="Press and hold to delete">Hold to Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/static/app.js?v=8"></script>
 </body>
 </html>

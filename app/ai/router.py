@@ -7,7 +7,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional
 
-import requests
+import httpx
+import json_repair
 
 from app.config import (
     get_hf_model,
@@ -19,15 +20,23 @@ from app.ai.schema import LessonPlan
 
 BackendChoice = Literal["auto", "ollama", "hf"]
 
-SYSTEM_PROMPT = """You are ganitFlow, a STEM visual-explainer planner and Manim scene architect.
+SYSTEM_PROMPT = """You are ganitFlow, an expert STEM visual-explainer planner and Manim scene architect.
 Ground EVERY mathematical fact, formula, and concept strictly in the user-supplied textbook/topic input.
-Use simple, clear, accessible English. Include occasional short curiosity questions from speaker "pip" ("Wait—why does...?") answered by speaker "teacher".
+Use simple, clear, pedagogical English. Include occasional short curiosity questions from speaker "pip" ("Wait—why does...?") answered clearly by speaker "teacher".
+
+PEDAGOGICAL DEPTH RULES (CRITICAL):
+- NEVER merely restate the topic title or repeat the user's prompt. Every scene must add real teaching value:
+  1. Intuition & Motivation ("title_hook"): Why the concept works or why naive guesses fail.
+  2. Visual Mechanism ("geometry_board", "graph_explorer", or "step_diagram"): Show how the parts relate visually.
+  3. Concrete Worked Example ("equation_steps"): Walk through an actual numerical example step-by-step, explaining why each transformation holds.
+  4. Key Takeaways & Practice ("recap_card"): 3-4 distinct insights (not repeating the title) plus a concrete numerical practice question.
+- In JSON strings, ALWAYS double-escape LaTeX backslashes (e.g. "\\\\frac{a}{b}", "\\\\sqrt{25}", "\\\\boxed{5}", "\\\\text{ or }").
 
 Return ONLY a valid JSON object matching this exact structure (do NOT put "|" choices inside values — pick ONE concrete value):
 {
   "topic_title": "Pythagorean Theorem",
   "grade_hint": "Class 8-10",
-  "summary": "1-2 sentence overview grounded strictly in the input.",
+  "summary": "1-2 sentence overview explaining the core mechanism and why it works.",
   "scenes": [
     {
       "id": "scene_1_hook",
@@ -36,34 +45,34 @@ Return ONLY a valid JSON object matching this exact structure (do NOT put "|" ch
       "turns": [
         {
           "speaker": "teacher",
-          "spoken": "Let us see visually why the square of the two shorter sides equals the square of the hypotenuse!",
-          "caption": "Right triangles obey a^2 + b^2 = c^2."
+          "spoken": "In any right triangle, the squares built on the two shorter legs always have the exact same combined area as the square on the longest side.",
+          "caption": "Area of squares on legs a and b equals square on c: a^2 + b^2 = c^2."
         },
         {
           "speaker": "pip",
-          "spoken": "Hold on! Why do we square a and b instead of just adding them?",
-          "caption": "Why square a and b instead of just adding them?"
+          "spoken": "Wait, why do we square the sides instead of just adding a plus b?",
+          "caption": "Why square a and b instead of adding a + b?"
         }
       ],
-      "params": {"subtitle": "Right Triangle Intuition", "highlight_tex": "a^2 + b^2 = c^2"}
+      "params": {"subtitle": "Right Triangle Area Balance", "highlight_tex": "a^2 + b^2 = c^2"}
     }
   ]
 }
 
 CRITICAL VOICEOVER vs SUBTITLE RULE (Decoupled spoken vs caption):
-- "spoken" is fed directly to neural text-to-speech. NEVER put raw math symbols (=, +, *, /, ^, _), backslashes, or glued letter pairs like "ab=c" or "(1/2)ab" or "f(x)" inside "spoken". Write full spoken English words: e.g., "a times b equals c", "one half times a times b", "a squared plus b squared equals c squared", "f of x". Use natural punctuation (!, ?, —) for lively pacing.
+- "spoken" is fed directly to English text-to-speech. NEVER put raw math symbols (=, +, *, /, ^, _), backslashes, or glued letter pairs like "ab=c" or "(1/2)ab" or "f(x)" inside "spoken". Write full spoken English words: e.g., "a times b equals c", "one half times a times b", "a squared plus b squared equals c squared", "f of x". Use natural punctuation (!, ?, —) for lively pacing.
 - "caption" is shown visually in WebVTT subtitles. Put exact mathematical notation inside "caption": e.g., "ab = c", "(1/2)ab", "a^2 + b^2 = c^2", "f(x)".
 
 Allowed values for "speaker": ONLY "teacher" or "pip" (pick ONE).
 Allowed values for "template" and required "params" keys:
 1. "title_hook": {"subtitle": "Hook question", "highlight_tex": "short LaTeX or text"}
-2. "equation_steps": {"steps": ["x^2 - 5x + 6 = 0", "(x - 2)(x - 3) = 0", "x = 2 \\text{ or } x = 3"], "notes": ["Start with standard form", "Factor binomials", "Solve roots"]} (valid LaTeX, 2-4 steps)
+2. "equation_steps": {"steps": ["x^2 - 5x + 6 = 0", "(x - 2)(x - 3) = 0", "x = 2 \\\\text{ or } x = 3"], "notes": ["Start with standard form", "Factor binomials", "Solve roots"]} (valid LaTeX, 2-4 steps)
 3. "graph_explorer": {"expressions": ["x**2", "2*x"], "labels": ["f(x)=x^2", "f'(x)=2x"], "x_range": [-4, 4, 1], "y_range": [-2, 10, 2]} (Python math in x using + - * / ** sin cos tan exp sqrt abs pi)
 4. "geometry_board": {"shape": "right_triangle", "labels": ["a", "b", "c"], "caption": "Visual relation"} (shape must be ONE of: "right_triangle", "circle_radius", "vector_add")
 5. "step_diagram": {"nodes": ["Step 1", "Step 2", "Step 3"], "descriptions": ["Detail 1", "Detail 2", "Detail 3"]} (2-4 nodes)
 6. "recap_card": {"bullets": ["Takeaway 1", "Takeaway 2", "Takeaway 3"], "practice_prompt": "Quick self-check question"}
 
-Plan 3 to 5 focused scenes starting with "title_hook" and ending with "recap_card"."""
+Plan 4 to 5 focused scenes starting with "title_hook" and ending with "recap_card"."""
 
 HF_FALLBACK_MODELS = [
     "Qwen/Qwen2.5-Coder-32B-Instruct",
@@ -82,29 +91,31 @@ class AIResult:
     raw_text: str
 
 
+def _repair_latex_escapes(value: Any) -> Any:
+    """Restore JSON control-escape collisions like \\boxed -> \\x08oxed or \\frac -> \\x0crac."""
+    if isinstance(value, str):
+        s = value.replace("\x08", "\\b").replace("\x0c", "\\f").replace("\r", "\\r")
+        s = re.sub(r"\t(?=(?:ext|imes|heta|au|an|riangle|op|o)\b)", r"\\t", s)
+        return s.replace("\t", " ")
+    if isinstance(value, list):
+        return [_repair_latex_escapes(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _repair_latex_escapes(v) for k, v in value.items()}
+    return value
+
+
 def extract_json_object(raw: str) -> Dict[str, Any]:
-    """Parse strict or fenced JSON returned by small or cloud open-source LLMs."""
+    """Parse strict, fenced, or slightly malformed JSON returned by open-source LLMs."""
     text = (raw or "").strip()
-    try:
-        obj = json.loads(text)
-        if isinstance(obj, dict):
-            return obj
-    except Exception:
-        pass
-
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.IGNORECASE | re.MULTILINE).strip()
-    try:
-        obj = json.loads(cleaned)
-        if isinstance(obj, dict):
-            return obj
-    except Exception:
-        pass
-
-    start = text.find("{")
-    end = text.rfind("}")
-    if start != -1 and end > start:
-        return json.loads(text[start : end + 1])
-
+    if not text:
+        raise ValueError("Model returned an empty response.")
+    for fn in (json.loads, json_repair.loads):
+        try:
+            obj = fn(text)
+            if isinstance(obj, dict):
+                return _repair_latex_escapes(obj)
+        except Exception:
+            pass
     raise ValueError(f"Model did not return a JSON object: {text[:240]}")
 
 
@@ -115,8 +126,8 @@ def check_backends() -> Dict[str, Any]:
     ollama_up = False
     installed_models: List[str] = []
     try:
-        resp = requests.get(f"{ollama_url}/api/tags", timeout=2)
-        if resp.ok:
+        resp = httpx.get(f"{ollama_url}/api/tags", timeout=2.0)
+        if resp.is_success:
             ollama_up = True
             installed_models = [m.get("name", "") for m in resp.json().get("models", []) if m.get("name")]
     except Exception:
@@ -149,7 +160,7 @@ def _call_ollama(messages: List[Dict[str, str]], model: Optional[str] = None, ti
         "format": LessonPlan.model_json_schema() if use_schema else "json",
         "options": {"temperature": 0.2, "num_ctx": 4096},
     }
-    resp = requests.post(f"{base_url}/api/chat", json=payload, timeout=timeout)
+    resp = httpx.post(f"{base_url}/api/chat", json=payload, timeout=timeout)
     resp.raise_for_status()
     content = resp.json()["message"]["content"]
     return content, target_model
@@ -212,6 +223,29 @@ def generate_lesson_plan(
     return _run_plan_messages(messages, backend=backend)
 
 
+def _has_target_script(text: str, lang_code: str) -> bool:
+    """Verify translated text actually uses the target script (Devanagari for hi/mr, Tamil for ta)."""
+    if lang_code in ("hi", "mr"):
+        return bool(re.search(r"[\u0900-\u097F]", text))
+    if lang_code == "ta":
+        return bool(re.search(r"[\u0B80-\u0BFF]", text))
+    return True
+
+
+def _gtx_translate(text: str, lang_code: str) -> str:
+    """Zero-key fallback translator when local 3B coding models return untranslated English."""
+    if not text.strip():
+        return text
+    resp = httpx.get(
+        "https://translate.googleapis.com/translate_a/single",
+        params={"client": "gtx", "sl": "en", "tl": lang_code, "dt": "t", "q": text},
+        timeout=8.0,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    return "".join(seg[0] for seg in (data[0] or []) if seg and seg[0]) or text
+
+
 def translate_turns_for_language(
     plan: LessonPlan,
     lang_code: str,
@@ -230,36 +264,50 @@ def translate_turns_for_language(
             "content": (
                 f"Translate all 'spoken' and 'caption' strings into {target_desc}. "
                 "Keep 'speaker' unchanged ('teacher' or 'pip'). "
-                "In 'spoken', write smooth pronounceable words (keep math formulas spelled in words). "
-                "In 'caption', preserve mathematical symbols (e.g., a^2 + b^2 = c^2). "
+                "In 'spoken', write smooth pronounceable words in the target script (keep math formulas spelled in words). "
                 "Return ONLY valid JSON mapping each scene id to its list of turn objects."
             ),
         },
         {"role": "user", "content": json.dumps(source_turns, ensure_ascii=False)},
     ]
-    order = ["ollama", "hf"] if backend == "auto" else [backend]
+    order = ["hf", "ollama"] if (backend == "auto" and load_hf_tokens()) else (["ollama", "hf"] if backend == "auto" else [backend])
     for provider in order:
         try:
             raw, _ = _call_ollama(messages, use_schema=False) if provider == "ollama" else _call_huggingface(messages)
             parsed = extract_json_object(raw)
             out: Dict[str, List[Dict[str, str]]] = {}
+            valid_script = True
             for sc in plan.scenes:
                 items = parsed.get(sc.id)
                 if isinstance(items, list) and len(items) == len(sc.turns):
-                    out[sc.id] = [
-                        {
-                            "speaker": sc.turns[i].speaker,
-                            "spoken": str(items[i].get("spoken") or sc.turns[i].spoken),
-                            "caption": str(items[i].get("caption") or sc.turns[i].caption),
-                        }
-                        for i in range(len(sc.turns))
-                    ]
+                    out[sc.id] = []
+                    for i in range(len(sc.turns)):
+                        sp = str(items[i].get("spoken") or sc.turns[i].spoken)
+                        cp = str(items[i].get("caption") or sc.turns[i].caption)
+                        if not _has_target_script(sp, lang_code):
+                            valid_script = False
+                        out[sc.id].append({"speaker": sc.turns[i].speaker, "spoken": sp, "caption": cp})
                 else:
-                    out[sc.id] = source_turns[sc.id]
-            return out
+                    valid_script = False
+                    break
+            if valid_script and out:
+                return out
         except Exception:
             continue
-    return source_turns
+
+    # Reliable zero-key fallback if local/cloud LLM failed or returned English
+    fallback_out: Dict[str, List[Dict[str, str]]] = {}
+    for sc in plan.scenes:
+        t_list: List[Dict[str, str]] = []
+        for t in sc.turns:
+            try:
+                sp = _gtx_translate(t.spoken, lang_code)
+                cp = _gtx_translate(t.caption or t.spoken, lang_code)
+            except Exception:
+                sp, cp = t.spoken, t.caption
+            t_list.append({"speaker": t.speaker, "spoken": sp, "caption": cp})
+        fallback_out[sc.id] = t_list
+    return fallback_out
 
 
 def repair_lesson_plan(
