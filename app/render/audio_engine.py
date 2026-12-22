@@ -36,6 +36,9 @@ _COMMON_TWO = {"am", "an", "as", "at", "be", "by", "do", "go", "he", "hi", "if",
 def math_to_spoken(text: str, lang: str = "en") -> str:
     """Convert mathematical notation into clear speech while leaving captions untouched."""
     s = (text or "").strip().replace("$", "")
+    if lang != "en":
+        # Non-English turns are already translated from spoken English; avoid injecting English words
+        return re.sub(r"\s+", " ", s.replace("^", " ").replace("\\", " ")).strip()
     s = re.sub(r"\\frac\{([^{}]+)\}\{([^{}]+)\}", r"\1 over \2", s)
     s = re.sub(r"\\sqrt\{([^{}]+)\}", r"square root of \1", s)
     s = re.sub(r"\bsqrt\(([^()]+)\)", r"square root of \1", s)
@@ -97,10 +100,8 @@ def _write_pcm_as_wav(raw_bytes: bytes, mime_type: str, out_wav: Path) -> None:
 
 
 def _ffmpeg_master(src: Path, dst: Path, ffmpeg_bin: str) -> None:
-    subprocess.run(
-        [ffmpeg_bin, "-y", "-loglevel", "error", "-nostats", "-i", str(src), "-af", AUDIO_FILTER, "-ar", "48000", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "192k", str(dst)],
-        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_subprocess_kwargs(),
-    )
+    cmd = [ffmpeg_bin, "-y", "-loglevel", "error", "-nostats", "-i", str(src), "-af", AUDIO_FILTER, "-ar", "48000", "-ac", "2", "-c:a", "libmp3lame", "-b:a", "192k", str(dst)]
+    subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **silent_subprocess_kwargs())
 
 
 class _GeminiKeyPool:

@@ -251,21 +251,44 @@ def translate_turns_for_language(
     lang_code: str,
     backend: BackendChoice = "auto",
 ) -> Dict[str, List[Dict[str, str]]]:
-    """Translate scene turns into a target regional language (hi/mr/ta) for voiceover & captions."""
-    lang_names = {"hi": "Hindi (natural Devanagari, conversational STEM tone)", "mr": "Marathi (natural Devanagari, conversational STEM tone)", "ta": "Tamil (natural Tamil script, conversational STEM tone)"}
-    target_desc = lang_names.get(lang_code, lang_code)
+    """Translate scene turns into natural regional prose (hi/mr/ta) without coding-LLM gibberish."""
+    from app.render.audio_engine import math_to_spoken
+
     source_turns = {
-        sc.id: [{"speaker": t.speaker, "spoken": t.spoken, "caption": t.caption} for t in sc.turns]
+        sc.id: [{"speaker": t.speaker, "spoken": math_to_spoken(t.spoken, "en"), "caption": math_to_spoken(t.caption or t.spoken, "en")} for t in sc.turns]
         for sc in plan.scenes
     }
+
+    # Primary: direct neural translation of clean English math prose (fast, fluent hi/mr/ta)
+    gtx_out: Dict[str, List[Dict[str, str]]] = {}
+    gtx_ok = True
+    for sc in plan.scenes:
+        t_list: List[Dict[str, str]] = []
+        for trn in source_turns[sc.id]:
+            try:
+                sp = _gtx_translate(trn["spoken"], lang_code)
+                cp = _gtx_translate(trn["caption"], lang_code)
+                if not _has_target_script(sp, lang_code):
+                    gtx_ok = False
+                t_list.append({"speaker": trn["speaker"], "spoken": sp, "caption": cp})
+            except Exception:
+                gtx_ok = False
+                break
+        if not gtx_ok:
+            break
+        gtx_out[sc.id] = t_list
+    if gtx_ok and gtx_out:
+        return gtx_out
+
+    # Offline fallback: LLM translation if GTX is unreachable
+    lang_names = {"hi": "Hindi (Devanagari)", "mr": "Marathi (Devanagari)", "ta": "Tamil (Tamil script)"}
+    target_desc = lang_names.get(lang_code, lang_code)
     messages = [
         {
             "role": "system",
             "content": (
-                f"Translate all 'spoken' and 'caption' strings into {target_desc}. "
-                "Keep 'speaker' unchanged ('teacher' or 'pip'). "
-                "In 'spoken', write smooth pronounceable words in the target script (keep math formulas spelled in words). "
-                "Return ONLY valid JSON mapping each scene id to its list of turn objects."
+                f"Translate all 'spoken' and 'caption' strings into natural {target_desc}. "
+                "Keep 'speaker' unchanged. Return ONLY valid JSON mapping each scene id to its turn list."
             ),
         },
         {"role": "user", "content": json.dumps(source_turns, ensure_ascii=False)},
@@ -282,8 +305,8 @@ def translate_turns_for_language(
                 if isinstance(items, list) and len(items) == len(sc.turns):
                     out[sc.id] = []
                     for i in range(len(sc.turns)):
-                        sp = str(items[i].get("spoken") or sc.turns[i].spoken)
-                        cp = str(items[i].get("caption") or sc.turns[i].caption)
+                        sp = str(items[i].get("spoken") or source_turns[sc.id][i]["spoken"])
+                        cp = str(items[i].get("caption") or source_turns[sc.id][i]["caption"])
                         if not _has_target_script(sp, lang_code):
                             valid_script = False
                         out[sc.id].append({"speaker": sc.turns[i].speaker, "spoken": sp, "caption": cp})
@@ -294,20 +317,7 @@ def translate_turns_for_language(
                 return out
         except Exception:
             continue
-
-    # Reliable zero-key fallback if local/cloud LLM failed or returned English
-    fallback_out: Dict[str, List[Dict[str, str]]] = {}
-    for sc in plan.scenes:
-        t_list: List[Dict[str, str]] = []
-        for t in sc.turns:
-            try:
-                sp = _gtx_translate(t.spoken, lang_code)
-                cp = _gtx_translate(t.caption or t.spoken, lang_code)
-            except Exception:
-                sp, cp = t.spoken, t.caption
-            t_list.append({"speaker": t.speaker, "spoken": sp, "caption": cp})
-        fallback_out[sc.id] = t_list
-    return fallback_out
+    return source_turns
 
 
 def repair_lesson_plan(
