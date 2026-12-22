@@ -15,27 +15,27 @@
 [1. Grounded Input]      Topic prompt + PDF (PyMuPDF) + Image OCR (RapidOCR offline)
         │
         ▼
-[2. Open-Source AI]      Schema-constrained Ollama (Qwen2.5-Coder-3B, local GPU/CPU)
-        │                or Hugging Face InferenceClient (Qwen2.5-Coder-32B)
+[2. Open-Source AI]      Ollama (Qwen2.5-Coder-3B, local GPU/CPU) / HF InferenceClient
+        │                json-repair + LaTeX control-escape recovery
         ▼
-[3. Recheck & Repair]    LaTeX brace parity + Python AST safety + headless Manim dry-run
+[3. Recheck & Repair]    SymPy math check + AST sandbox + ThreeDScene Manim dry-run
         │                (feeds exact tracebacks back to AI for automatic repair)
         │  [Concurrent]
         ▼
 [4. Multi-Lang Voice]    Selected languages only (English, Hindi, Marathi, Tamil)
-        │                math_to_spoken() pronunciation sanitizer + Gemini TTS / Edge-TTS
-        │                -14 LUFS loudness mastering + Mutagen millisecond durations
+        │                math_to_spoken() -> GTX neural translation -> Gemini / Edge-TTS
+        │                Single-pass FFmpeg -14 LUFS mastering + Mutagen timings
         ▼
-[5. Render & PWA]        Parallel isolated Manim scene workers -> clean H.264 MP4 + VTT/SRT
-                         FastAPI studio UI + network-first offline PWA player
+[5. Render & Studio UI]  Parallel isolated Manim workers (11 2D/3D helpers + custom code)
+                         Modern FastAPI Studio + offline PWA + Hold-to-Delete guard
 ```
 
 ### Key Technical Decisions
 
-- **Context-Grounded Local AI (Zero Rote Memorization):** Because textbook excerpts and problem statements are supplied directly in the prompt/attachment, a quantized 3B model (`qwen2.5-coder:3b`) fits inside 4 GB laptop VRAM (`Q4_K_M`) and generates schema-valid scenes via Ollama JSON-schema constrained decoding without memorizing curricula.
-- **Decoupled Voiceover vs. Mathematical Subtitles:** `math_to_spoken()` transforms compact notation (`ab=c`, `(1/2)ab`, `a^2 + b^2 = c^2`) into clear spoken prose (`"a times b equals c"`, `"one half times a times b"`) while preserving exact symbolic equations in `.vtt`/`.srt` captions.
-- **Clean Video + Default WebVTT Track:** Renders a single clean MP4 (`-sn`, `bt709`, `+faststart`) with the bottom ~22% (`y < -2.15`) mathematically reserved so captions never collide with diagrams, equations, or the `Pip` curiosity companion.
-- **Single-Render Multi-Language Delivery:** When multiple languages are selected (`English`, `Hindi`, `Marathi`, `Tamil`), dialogue turns translate and synthesize concurrently; Manim visuals render once at max scene audio duration and mux cleanly per language.
+- **Composable 2D & 3D Manim Primitives (`BaseExplainerScene(ThreeDScene)`):** Instead of forcing every topic into static boxes, `scene_builder.py` exposes 11 verified 2D/3D animation primitives (`animate_tangent_slope`, `animate_area_under_curve`, `animate_pythagoras_squares`, `animate_3d_surface`, `animate_3d_parametric_helix`, `animate_vectors`, `animate_wave_motion`, `animate_circle_theorems`, `animate_matrix_transform`, `animate_binary_tree`, `animate_pendulum_oscillation`) callable directly from `custom_snippet`.
+- **Automated Verification & Self-Repair Loop:** Combines `json-repair`, `pylatexenc`, `SymPy` expression validation, Python AST sandboxing, and multi-scene headless Manim dry-runs with automatic render retry notifications.
+- **Clean Pronunciation & Regional Language Parity:** `math_to_spoken()` converts notation (`a^2 + b^2 = c^2` -> `"A squared plus B squared equals C squared"`, `3-4-5` -> `"3, 4, 5"`) **before** regional translation (`hi`, `mr`, `ta`), preventing coding-LLM gibberish and preserving Unicode Devanagari/Tamil matras and natural punctuation in `.vtt`/`.srt` subtitles.
+- **Single-Pass Loudness Mastering & Zero-Flash Execution:** Audio turns concatenate with `0.45s` pauses and master to `-14 LUFS` in a single `ffmpeg` filtergraph, while all Windows child processes run quietly (`CREATE_NO_WINDOW` + `SW_HIDE`, `-v ERROR`, `-loglevel error`).
 
 ---
 

@@ -50,6 +50,15 @@ h2 { font-size: 1.02rem; }
 .dl-btn.primary-dl { background: rgba(56,189,248,.14); border-color: rgba(56,189,248,.4); color: var(--blue); }
 .toast { position: fixed; right: 1.2rem; bottom: 1.2rem; z-index: 60; padding: .62rem .95rem; border-radius: 10px; background: #141722; border: 1px solid rgba(56,189,248,.45); color: var(--ink); font-size: .82rem; box-shadow: 0 10px 28px rgba(0,0,0,.45); transition: opacity .2s ease, transform .2s ease; }
 .toast.hidden { opacity: 0; pointer-events: none; transform: translateY(8px); }
+.layout.theater { grid-template-columns: 1fr; max-width: 1120px; }
+.layout.theater .viewer { order: -1; }
+.progress-fill { position: relative; overflow: hidden; }
+.studio-loader:not(.is-done):not(.is-error) .progress-fill::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.32), transparent);
+  animation: eta-shimmer 1.5s infinite;
+}
+@keyframes eta-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 label { display: block; font-size: .79rem; color: var(--muted); margin-bottom: .3rem; }
 textarea, input[type="file"], input[type="text"], input[type="password"], select {
   width: 100%; padding: .55rem .72rem; background: var(--elev); color: var(--ink);

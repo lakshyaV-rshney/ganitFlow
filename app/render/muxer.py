@@ -42,10 +42,8 @@ def render_and_mux_lesson(
         cls_name = scene_classes[s_idx]
         w_media = media_dir / f"w_{s_idx:02d}"
         w_media.mkdir(parents=True, exist_ok=True)
-        proc = subprocess.run(
-            [sys.executable, "-m", "manim", profile.flag, "-v", "ERROR", "--progress_bar", "none", "--media_dir", str(w_media), str(script_path), cls_name],
-            capture_output=True, text=True, timeout=600, **silent_subprocess_kwargs(),
-        )
+        cmd = [sys.executable, "-m", "manim", profile.flag, "-v", "ERROR", "--progress_bar", "none", "--media_dir", str(w_media), str(script_path), cls_name]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600, **silent_subprocess_kwargs())
         if proc.returncode != 0:
             raise RuntimeError(f"Manim render failed on {cls_name}:\n{(proc.stderr or proc.stdout)[-1500:]}")
         raw_mp4 = w_media / "videos" / script_path.stem / profile.manim_folder / f"{cls_name}.mp4"

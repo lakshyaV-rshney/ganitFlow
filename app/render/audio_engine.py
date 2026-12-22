@@ -64,23 +64,32 @@ def math_to_spoken(text: str, lang: str = "en") -> str:
     for sym, op in (("<=", " is less than or equal to "), (">=", " is greater than or equal to "), ("!=", " is not equal to "), ("=>", " implies "), ("->", " goes to "), ("=", " equals "), ("+", " plus "), ("*", " times ")):
         s = s.replace(sym, op)
     s = re.sub(r"(?<=\w)\s*/\s*(?=\w)", " divided by ", s)
+    s = re.sub(r"\b(\d+)-(\d+)-(\d+)\b", r"\1, \2, \3", s)
     s = re.sub(r"(?<!-\d)(?<=\d)\s*-\s*(?=\d(?!-))", " minus ", s)
-    # Add natural sentence breaks between comma-separated variable assignments (e.g. "a = 5, b = 7")
+    # Capitalize single-letter variables in math contexts so TTS/translators don't treat 'a' as the article "a"
+    s = re.sub(
+        r"\b([a-z])\b(?=\s+(?:squared|cubed|to the power|sub|equals|plus|minus|times|divided by|over|implies|goes to|is less|is greater|is not)\b)",
+        lambda m: m.group(1).upper(),
+        s,
+    )
+    s = re.sub(
+        r"\b(equals|plus|minus|times|divided by|over|implies|goes to|of)\s+([a-z])\b",
+        lambda m: f"{m.group(1)} {m.group(2).upper()}",
+        s,
+    )
+    # Add natural sentence breaks between comma-separated variable assignments (e.g. "A = 5, B = 7")
     s = re.sub(r",\s+(?=[A-Za-z0-9]+\s+equals\b)", ". ", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
 def sanitize_subtitle_text(caption: str, speaker: str = "teacher", lang: str = "en") -> str:
-    """Produce clean, symbol-free subtitle text while preserving Devanagari/Tamil combining marks."""
+    """Produce clean, readable subtitles keeping natural punctuation while stripping raw math markup."""
     spoken_form = math_to_spoken(caption or "", lang=lang)
-    if lang == "en":
-        cleaned = re.sub(r"[^\w\s]", " ", spoken_form).replace("_", " ")
-    else:
-        # Strip punctuation & math symbols without dropping Unicode combining vowel marks (matras)
-        cleaned = re.sub(r"[!\"#$%&'()*+,\-./:;<=>?@\[\]\\^_`{|}~।॥—–“”‘’]+", " ", spoken_form)
+    # Strip raw LaTeX/formatting symbols while preserving natural punctuation (.,?!'-:;) and Unicode matras
+    cleaned = re.sub(r"[\\^_{}$\[\]*~`|<>]+", " ", spoken_form)
     cleaned = re.sub(r"\s+", " ", cleaned).strip()
     if speaker == "pip" and cleaned:
-        return f"Pip {cleaned}"
+        return f"Pip: {cleaned}"
     return cleaned
 
 

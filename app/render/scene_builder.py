@@ -14,8 +14,23 @@ from __future__ import annotations
 
 import math
 import re
+import subprocess
+import sys
 import numpy as np
 from manim import *
+
+if sys.platform == "win32":
+    _ORIG_POPEN_INIT = subprocess.Popen.__init__
+
+    def _silent_popen_init(self, args, *p_args, **kwargs):
+        kwargs["creationflags"] = kwargs.get("creationflags", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        si = kwargs.get("startupinfo") or subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = subprocess.SW_HIDE
+        kwargs["startupinfo"] = si
+        return _ORIG_POPEN_INIT(self, args, *p_args, **kwargs)
+
+    subprocess.Popen.__init__ = _silent_popen_init
 
 # Architectural Dark Mode + Semantic Blue / Red Highlights (SKILL.md Section 4)
 BG_DARK = "#0a0a0c"
@@ -133,7 +148,7 @@ def make_pip_callout(question: str):
     return row
 
 
-class BaseExplainerScene(Scene):
+class BaseExplainerScene(ThreeDScene):
     def setup_canvas(self):
         self.camera.background_color = BG_DARK
 
@@ -146,11 +161,183 @@ class BaseExplainerScene(Scene):
             if t.get("speaker") == "pip":
                 callout = make_pip_callout(t.get("caption", "")[:88])
                 self.play(FadeIn(callout, shift=UP * 0.12), run_time=0.55)
-                # Safe single-call blink per SKILL.md anti-glitch rig rule
                 eyes = callout[0][3]
                 self.play(eyes.animate(run_time=0.18, rate_func=there_and_back).stretch(0.12, dim=1))
                 return callout
         return None
+
+    def _safe_eval_fn(self, expr: str):
+        ns = {"sin": math.sin, "cos": math.cos, "tan": math.tan, "exp": math.exp, "sqrt": math.sqrt, "abs": abs, "log": math.log, "pi": math.pi, "e": math.e}
+        return lambda x_val: float(eval(expr, {"__builtins__": {}}, {**ns, "x": x_val}))
+
+    def animate_tangent_slope(self, expr: str = "x**2", x0: float = 1.0, x1: float = 2.6, label: str = "f(x)=x^2", stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Animate a secant line smoothly approaching the instantaneous tangent slope at x0."""
+        fn = self._safe_eval_fn(expr)
+        axes = Axes(x_range=[-1, 4, 1], y_range=[-1, 10, 2], x_length=7.2, y_length=3.6, axis_config={"color": MUTED_TEXT, "include_numbers": True})
+        axes.move_to(np.array([-0.6, 0.35, 0.0]))
+        clamp_to_safe_stage(axes, min_y=stage_floor, max_y=max_top)
+        curve = axes.plot(fn, x_range=[-0.5, 3.2], color=ACCENT_BLUE, stroke_width=3.0)
+        dx = ValueTracker(max(0.15, x1 - x0))
+        dot0 = Dot(axes.c2p(x0, fn(x0)), color=ACCENT_AMBER, radius=0.08)
+        dot1 = always_redraw(lambda: Dot(axes.c2p(x0 + dx.get_value(), fn(x0 + dx.get_value())), color=ACCENT_RED, radius=0.08))
+        secant = always_redraw(lambda: axes.get_secant_slope_group(x=x0, graph=curve, dx=dx.get_value(), dx_line_color=ACCENT_GREEN, dy_line_color=ACCENT_RED, secant_line_color=ACCENT_AMBER, secant_line_length=4.2))
+        lbl = safe_text(label, font_size=22, color=ACCENT_BLUE).to_edge(RIGHT, buff=0.6).shift(UP * 1.1)
+        self.play(Create(axes), Create(curve), FadeIn(lbl), run_time=1.0)
+        self.play(FadeIn(dot0), FadeIn(dot1), Create(secant), run_time=0.8)
+        self.play(dx.animate.set_value(0.05), run_time=2.0)
+
+    def animate_area_under_curve(self, expr: str = "0.25*x**2", a: float = 0.5, b: float = 3.2, dx: float = 0.35, stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Animate Riemann rectangles refining to represent area under a curve."""
+        fn = self._safe_eval_fn(expr)
+        axes = Axes(x_range=[0, 4, 1], y_range=[0, 4, 1], x_length=7.4, y_length=3.5, axis_config={"color": MUTED_TEXT, "include_numbers": True})
+        axes.move_to(np.array([0.0, 0.35, 0.0]))
+        clamp_to_safe_stage(axes, min_y=stage_floor, max_y=max_top)
+        curve = axes.plot(fn, x_range=[0.1, 3.6], color=ACCENT_BLUE, stroke_width=3.0)
+        rects_coarse = axes.get_riemann_rectangles(curve, x_range=[a, b], dx=dx, color=[ACCENT_BLUE, ACCENT_GREEN], fill_opacity=0.45)
+        rects_fine = axes.get_riemann_rectangles(curve, x_range=[a, b], dx=max(0.08, dx / 4.0), color=[ACCENT_BLUE, ACCENT_GREEN], fill_opacity=0.55)
+        self.play(Create(axes), Create(curve), run_time=0.95)
+        self.play(Create(rects_coarse), run_time=0.9)
+        self.play(Transform(rects_coarse, rects_fine), run_time=1.3)
+
+    def animate_pythagoras_squares(self, a: float = 3, b: float = 4, c: float = 5, stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Draw a right triangle with color-coded area squares on sides a, b, and hypotenuse c."""
+        A, B, C = np.array([-0.7, -0.7, 0]), np.array([1.1, -0.7, 0]), np.array([-0.7, 0.65, 0])
+        tri = Polygon(A, B, C, color=CRISP_WHITE, stroke_width=2.5, fill_color=ELEVATED_FILL, fill_opacity=0.6)
+        sq_a = Square(side_length=1.35, color=ACCENT_BLUE, fill_color=ACCENT_BLUE, fill_opacity=0.28).next_to(Line(A, C), LEFT, buff=0)
+        sq_b = Square(side_length=1.80, color=ACCENT_GREEN, fill_color=ACCENT_GREEN, fill_opacity=0.28).next_to(Line(A, B), DOWN, buff=0)
+        sq_c = Square(side_length=2.25, color=ACCENT_AMBER, fill_color=ACCENT_AMBER, fill_opacity=0.28).rotate(math.atan2(-1.35, 1.80)).move_to(Line(B, C).get_center() + np.array([0.85, 1.12, 0]))
+        lbl_a = safe_text(f"a={a}", font_size=20, color=ACCENT_BLUE).move_to(sq_a.get_center())
+        lbl_b = safe_text(f"b={b}", font_size=20, color=ACCENT_GREEN).move_to(sq_b.get_center())
+        lbl_c = safe_text(f"c={c}", font_size=20, color=ACCENT_AMBER).move_to(sq_c.get_center())
+        grp = VGroup(tri, sq_a, sq_b, sq_c, lbl_a, lbl_b, lbl_c).move_to(UP * 0.4)
+        clamp_to_safe_stage(grp, min_y=stage_floor, max_y=max_top)
+        self.play(Create(tri), run_time=0.7)
+        self.play(FadeIn(sq_a), Write(lbl_a), FadeIn(sq_b), Write(lbl_b), run_time=0.9)
+        self.play(FadeIn(sq_c), Write(lbl_c), run_time=0.9)
+
+    def animate_3d_surface(self, func_expr: str = "np.sin(x)*np.cos(y)"):
+        """Render an interactive 3D surface plot with smooth camera orbit."""
+        axes = ThreeDAxes(x_range=[-3, 3, 1], y_range=[-3, 3, 1], z_range=[-1.5, 1.5, 0.5], x_length=5.5, y_length=5.5, z_length=3.0)
+        ns = {"np": np, "sin": np.sin, "cos": np.cos, "exp": np.exp, "sqrt": np.sqrt}
+        surf = Surface(
+            lambda u, v: axes.c2p(u, v, float(eval(func_expr, {"__builtins__": {}}, {**ns, "x": u, "y": v}))),
+            u_range=[-2.5, 2.5], v_range=[-2.5, 2.5], resolution=(18, 18),
+            fill_opacity=0.75, checkerboard_colors=[ACCENT_BLUE, ACCENT_GREEN],
+        )
+        self.set_camera_orientation(phi=62 * DEGREES, theta=-45 * DEGREES)
+        self.play(Create(axes), Create(surf), run_time=1.6)
+        self.begin_ambient_camera_rotation(rate=0.35)
+        self.wait(1.6)
+        self.stop_ambient_camera_rotation()
+
+    def animate_vectors(self, vectors=None, show_sum: bool = True, stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Animate 2D vector addition tip-to-tail on a coordinate grid."""
+        vecs = vectors or [(2.0, 1.0, "A"), (1.2, 1.8, "B")]
+        plane = NumberPlane(x_range=[-4, 5, 1], y_range=[-2, 4, 1], x_length=7.4, y_length=3.7, background_line_style={"stroke_color": BORDER_INK, "stroke_opacity": 0.45})
+        plane.move_to(UP * 0.4)
+        clamp_to_safe_stage(plane, min_y=stage_floor, max_y=max_top)
+        self.play(Create(plane), run_time=0.65)
+        cx, cy = 0.0, 0.0
+        palette = [ACCENT_BLUE, ACCENT_RED, ACCENT_GREEN]
+        for idx, item in enumerate(vecs[:3]):
+            vx, vy = float(item[0]), float(item[1])
+            name = str(item[2]) if len(item) > 2 else f"v{idx+1}"
+            arr = Arrow(plane.c2p(cx, cy), plane.c2p(cx + vx, cy + vy), buff=0, color=palette[idx % len(palette)])
+            lbl = safe_text(name, font_size=18, color=palette[idx % len(palette)]).next_to(arr.get_center(), UP, buff=0.1)
+            self.play(GrowArrow(arr), FadeIn(lbl), run_time=0.65)
+            cx += vx
+            cy += vy
+        if show_sum and len(vecs) >= 2:
+            res = Arrow(plane.c2p(0, 0), plane.c2p(cx, cy), buff=0, color=ACCENT_AMBER)
+            rlbl = safe_text("Resultant", font_size=18, color=ACCENT_AMBER).next_to(res.get_center(), DOWN, buff=0.12)
+            self.play(GrowArrow(res), FadeIn(rlbl), run_time=0.75)
+
+    def animate_wave_motion(self, freq: float = 1.5, amp: float = 1.1, label: str = "y = A sin(kx - wt)", stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Animate a traveling sinusoidal wave with live phase progression."""
+        axes = Axes(x_range=[0, 6.4, 1], y_range=[-1.8, 1.8, 0.9], x_length=7.8, y_length=3.3, axis_config={"color": MUTED_TEXT})
+        axes.move_to(UP * 0.3)
+        clamp_to_safe_stage(axes, min_y=stage_floor, max_y=max_top)
+        phase = ValueTracker(0.0)
+        wave = always_redraw(lambda: axes.plot(lambda x: amp * math.sin(freq * x - phase.get_value()), x_range=[0, 6.2], color=ACCENT_BLUE, stroke_width=3.0))
+        lbl = safe_text(label, font_size=20, color=ACCENT_AMBER).next_to(axes, UP, buff=0.15)
+        self.play(Create(axes), FadeIn(lbl), Create(wave), run_time=0.9)
+        self.play(phase.animate.set_value(2.0 * math.pi), run_time=2.2, rate_func=linear)
+
+    def animate_circle_theorems(self, radius: float = 1.45, angle_deg: float = 55.0, stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Animate a unit-circle phasor with live sine (vertical) and cosine (horizontal) projections."""
+        circ = Circle(radius=radius, color=ACCENT_BLUE, stroke_width=2.4)
+        theta = ValueTracker(math.radians(15.0))
+        center = circ.get_center()
+        arm = always_redraw(lambda: Line(center, center + np.array([radius * math.cos(theta.get_value()), radius * math.sin(theta.get_value()), 0]), color=ACCENT_AMBER, stroke_width=3.0))
+        cos_leg = always_redraw(lambda: Line(center, center + np.array([radius * math.cos(theta.get_value()), 0, 0]), color=ACCENT_GREEN, stroke_width=3.0))
+        sin_leg = always_redraw(lambda: Line(center + np.array([radius * math.cos(theta.get_value()), 0, 0]), center + np.array([radius * math.cos(theta.get_value()), radius * math.sin(theta.get_value()), 0]), color=ACCENT_RED, stroke_width=3.0))
+        grp = VGroup(circ).move_to(UP * 0.4)
+        clamp_to_safe_stage(grp, min_y=stage_floor, max_y=max_top)
+        center = circ.get_center()
+        self.play(Create(circ), Create(arm), Create(cos_leg), Create(sin_leg), run_time=0.9)
+        self.play(theta.animate.set_value(math.radians(angle_deg)), run_time=1.8)
+
+    def animate_matrix_transform(self, matrix=None, label: str = "Linear Transformation", stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Warp a 2D coordinate grid and basis vectors under a 2x2 matrix."""
+        mat = matrix or [[1.0, 0.8], [0.0, 1.0]]
+        plane = NumberPlane(x_range=[-3, 3, 1], y_range=[-2, 2, 1], x_length=6.8, y_length=3.4, background_line_style={"stroke_color": ACCENT_BLUE, "stroke_opacity": 0.45})
+        plane.move_to(UP * 0.35)
+        clamp_to_safe_stage(plane, min_y=stage_floor, max_y=max_top)
+        i_hat = Arrow(plane.c2p(0, 0), plane.c2p(1, 0), buff=0, color=ACCENT_GREEN)
+        j_hat = Arrow(plane.c2p(0, 0), plane.c2p(0, 1), buff=0, color=ACCENT_RED)
+        lbl = safe_text(label, font_size=20, color=ACCENT_AMBER).next_to(plane, UP, buff=0.12)
+        self.play(Create(plane), GrowArrow(i_hat), GrowArrow(j_hat), FadeIn(lbl), run_time=0.95)
+        self.play(ApplyMatrix(mat, plane), ApplyMatrix(mat, i_hat), ApplyMatrix(mat, j_hat), run_time=1.8)
+
+    def animate_binary_tree(self, values=None, highlight_path=None, stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Render a 3-level binary tree and animate a search path highlight."""
+        vals = (values or [8, 4, 12, 2, 6, 10, 14])[:7]
+        path = highlight_path or [0, 1, 4]
+        coords = [
+            np.array([0.0, 1.5, 0.0]),
+            np.array([-2.2, 0.35, 0.0]), np.array([2.2, 0.35, 0.0]),
+            np.array([-3.3, -0.8, 0.0]), np.array([-1.1, -0.8, 0.0]),
+            np.array([1.1, -0.8, 0.0]), np.array([3.3, -0.8, 0.0]),
+        ]
+        nodes = []
+        edges = []
+        for i, v in enumerate(vals):
+            c = Circle(radius=0.34, color=BORDER_INK, fill_color=CARD_FILL, fill_opacity=1.0, stroke_width=2.0).move_to(coords[i])
+            t = safe_text(str(v), font_size=18, color=CRISP_WHITE, weight=BOLD).move_to(coords[i])
+            nodes.append(VGroup(c, t))
+            if i > 0:
+                p = (i - 1) // 2
+                edges.append(Line(coords[p], coords[i], color=BORDER_INK, stroke_width=2.0))
+        tree = VGroup(*edges, *nodes).move_to(UP * 0.4)
+        clamp_to_safe_stage(tree, min_y=stage_floor, max_y=max_top)
+        self.play(*[Create(e) for e in edges], *[FadeIn(n) for n in nodes], run_time=0.95)
+        for idx in path:
+            if 0 <= idx < len(nodes):
+                self.play(nodes[idx][0].animate.set_stroke(ACCENT_AMBER, width=3.2).set_fill(ELEVATED_FILL, opacity=1.0), run_time=0.55)
+
+    def animate_pendulum_oscillation(self, angle_deg: float = 28.0, length: float = 2.2, stage_floor: float = SUBTITLE_SAFE_MIN_Y, max_top: float = 2.5):
+        """Animate harmonic pendulum swing around a top pivot."""
+        pivot = np.array([0.0, min(max_top - 0.25, 2.0), 0.0])
+        piv_dot = Dot(pivot, color=CRISP_WHITE, radius=0.07)
+        ang = ValueTracker(math.radians(angle_deg))
+        rod = always_redraw(lambda: Line(pivot, pivot + np.array([length * math.sin(ang.get_value()), -length * math.cos(ang.get_value()), 0]), color=MUTED_TEXT, stroke_width=2.5))
+        bob = always_redraw(lambda: Circle(radius=0.24, color=ACCENT_BLUE, fill_color=ACCENT_BLUE, fill_opacity=0.85).move_to(pivot + np.array([length * math.sin(ang.get_value()), -length * math.cos(ang.get_value()), 0])))
+        self.play(FadeIn(piv_dot), Create(rod), FadeIn(bob), run_time=0.65)
+        self.play(ang.animate.set_value(-math.radians(angle_deg)), run_time=1.1, rate_func=smooth)
+        self.play(ang.animate.set_value(math.radians(angle_deg)), run_time=1.1, rate_func=smooth)
+
+    def animate_3d_parametric_helix(self, turns: float = 3.0, radius: float = 1.2):
+        """Render a 3D helical curve with smooth ambient camera rotation."""
+        axes = ThreeDAxes(x_range=[-2, 2, 1], y_range=[-2, 2, 1], z_range=[-2, 2, 1], x_length=4.5, y_length=4.5, z_length=3.8)
+        helix = ParametricFunction(
+            lambda t: axes.c2p(radius * math.cos(t), radius * math.sin(t), -1.5 + 3.0 * t / (turns * 2 * math.pi)),
+            t_range=[0, turns * 2 * math.pi], color=ACCENT_AMBER, stroke_width=3.2,
+        )
+        self.set_camera_orientation(phi=65 * DEGREES, theta=-45 * DEGREES)
+        self.play(Create(axes), Create(helix), run_time=1.6)
+        self.begin_ambient_camera_rotation(rate=0.4)
+        self.wait(1.6)
+        self.stop_ambient_camera_rotation()
 '''
 
 
@@ -160,6 +347,27 @@ def _build_scene_code(s_idx: int, spec: Dict[str, Any], duration: float) -> str:
     params_lit = json.dumps(spec.get("params") or {})
     turns_lit = json.dumps(spec.get("turns") or [])
     tmpl = spec["template"]
+    custom_code = (spec.get("custom_snippet") or "").strip()
+    if custom_code:
+        indented = "\n".join(f"        {ln}" for ln in custom_code.splitlines())
+        return f'''
+
+class {cls_name}(BaseExplainerScene):
+    def construct(self):
+        self.setup_canvas()
+        title = {title_lit}
+        params = {params_lit}
+        turns = {turns_lit}
+        target_dur = {duration:.3f}
+        has_pip = any(t.get("speaker") == "pip" for t in turns)
+        stage_floor = SUBTITLE_SAFE_MIN_Y + (0.85 if has_pip else 0.05)
+        hdr = make_header(title)
+        self.play(FadeIn(hdr), run_time=0.5)
+        max_top = hdr.get_bottom()[1] - 0.25
+{indented}
+        self.show_pip_if_present(turns)
+        self.sync_end(target_dur)
+'''
 
     return f'''
 

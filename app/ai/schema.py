@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, Field, field_validator
 
 SceneTemplateType = Literal[
+    "custom",
     "title_hook",
     "equation_steps",
     "graph_explorer",
@@ -31,7 +32,7 @@ class SceneSpec(BaseModel):
     template: SceneTemplateType
     turns: List[NarrationTurn] = Field(..., min_length=1, max_length=5)
     params: Dict[str, Any] = Field(default_factory=dict)
-    custom_snippet: Optional[str] = Field(default=None, max_length=1500)
+    custom_snippet: Optional[str] = Field(default=None, max_length=2500)
 
     @field_validator("id")
     @classmethod

@@ -189,8 +189,11 @@ def dry_run_manim_file(script_path: Path, media_dir: Path, scene_names: List[str
     if not scene_names:
         return VerificationReport(ok=False, issues=["No Manim scene class compiled."])
 
-    # Render still frames for the opening scene and any equation_steps scenes to validate all LaTeX + Manim runtime
-    targets = [scene_names[0]] + [n for n in scene_names[1:] if "equation" in n or "solution" in n or "steps" in n]
+    # Render still frames for the opening scene, custom scenes, and equation_steps scenes to validate all LaTeX + Manim runtime
+    targets = [scene_names[0]] + [
+        n for n in scene_names[1:]
+        if any(k in n for k in ("equation", "solution", "steps", "custom", "visual", "tangent", "3d"))
+    ]
     for target in targets:
         cmd = [
             sys.executable,

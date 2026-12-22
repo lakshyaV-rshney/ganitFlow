@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Optional
 
@@ -64,15 +65,30 @@ CRITICAL VOICEOVER vs SUBTITLE RULE (Decoupled spoken vs caption):
 - "caption" is shown visually in WebVTT subtitles. Put exact mathematical notation inside "caption": e.g., "ab = c", "(1/2)ab", "a^2 + b^2 = c^2", "f(x)".
 
 Allowed values for "speaker": ONLY "teacher" or "pip" (pick ONE).
-Allowed values for "template" and required "params" keys:
-1. "title_hook": {"subtitle": "Hook question", "highlight_tex": "short LaTeX or text"}
-2. "equation_steps": {"steps": ["x^2 - 5x + 6 = 0", "(x - 2)(x - 3) = 0", "x = 2 \\\\text{ or } x = 3"], "notes": ["Start with standard form", "Factor binomials", "Solve roots"]} (valid LaTeX, 2-4 steps)
-3. "graph_explorer": {"expressions": ["x**2", "2*x"], "labels": ["f(x)=x^2", "f'(x)=2x"], "x_range": [-4, 4, 1], "y_range": [-2, 10, 2]} (Python math in x using + - * / ** sin cos tan exp sqrt abs pi)
-4. "geometry_board": {"shape": "right_triangle", "labels": ["a", "b", "c"], "caption": "Visual relation"} (shape must be ONE of: "right_triangle", "circle_radius", "vector_add")
-5. "step_diagram": {"nodes": ["Step 1", "Step 2", "Step 3"], "descriptions": ["Detail 1", "Detail 2", "Detail 3"]} (2-4 nodes)
-6. "recap_card": {"bullets": ["Takeaway 1", "Takeaway 2", "Takeaway 3"], "practice_prompt": "Quick self-check question"}
+PREFER "template": "custom" WITH "custom_snippet" calling our built-in Manim visual helpers (so visuals actually animate the concept instead of static boxes/triangles!):
+Available safe helpers inside "custom_snippet" (already indented inside construct(), with `stage_floor` and `max_top` defined):
+- `self.animate_tangent_slope(expr="x**2", x0=1.0, x1=2.6, label="f(x)=x^2", stage_floor=stage_floor, max_top=max_top)` -> Secant-to-tangent derivative animation!
+- `self.animate_area_under_curve(expr="0.25*x**2", a=0.5, b=3.2, dx=0.35, stage_floor=stage_floor, max_top=max_top)` -> Riemann rectangles definite integral animation!
+- `self.animate_pythagoras_squares(a=3, b=4, c=5, stage_floor=stage_floor, max_top=max_top)` -> Right triangle with animated area squares!
+- `self.animate_3d_surface(func_expr="np.sin(x)*np.cos(y)")` -> 3D rotating surface plot!
+- `self.animate_3d_parametric_helix(turns=3.0, radius=1.2)` -> 3D rotating helical curve!
+- `self.animate_vectors(vectors=[(2, 1, "A"), (1, 2, "B")], show_sum=True, stage_floor=stage_floor, max_top=max_top)` -> Tip-to-tail 2D vector addition!
+- `self.animate_wave_motion(freq=1.5, amp=1.1, label="y = A sin(kx - wt)", stage_floor=stage_floor, max_top=max_top)` -> Traveling sinusoidal wave animation!
+- `self.animate_circle_theorems(radius=1.45, angle_deg=55.0, stage_floor=stage_floor, max_top=max_top)` -> Unit-circle phasor with live sin/cos legs!
+- `self.animate_matrix_transform(matrix=[[1.0, 0.8], [0.0, 1.0]], label="Shear Matrix", stage_floor=stage_floor, max_top=max_top)` -> 2D linear transformation warping coordinate grid!
+- `self.animate_binary_tree(values=[8, 4, 12, 2, 6, 10, 14], highlight_path=[0, 1, 4], stage_floor=stage_floor, max_top=max_top)` -> Binary tree search-path highlight!
+- `self.animate_pendulum_oscillation(angle_deg=28.0, length=2.2, stage_floor=stage_floor, max_top=max_top)` -> Simple harmonic pendulum motion!
 
-Plan 4 to 5 focused scenes starting with "title_hook" and ending with "recap_card"."""
+Other allowed "template" values and required "params" keys:
+1. "custom": {"custom_snippet": "self.animate_tangent_slope(expr='x**2', x0=1.0, x1=2.5, label='f(x)=x^2', stage_floor=stage_floor, max_top=max_top)"}
+2. "title_hook": {"subtitle": "Hook question", "highlight_tex": "short LaTeX or text"}
+3. "equation_steps": {"steps": ["x^2 - 5x + 6 = 0", "(x - 2)(x - 3) = 0", "x = 2 \\\\text{ or } x = 3"], "notes": ["Start with standard form", "Factor binomials", "Solve roots"]} (valid LaTeX, 2-4 steps)
+4. "graph_explorer": {"expressions": ["x**2", "2*x"], "labels": ["f(x)=x^2", "f'(x)=2x"], "x_range": [-4, 4, 1], "y_range": [-2, 10, 2]}
+5. "geometry_board": {"shape": "right_triangle", "labels": ["a", "b", "c"], "caption": "Visual relation"} (ONLY for right triangles, circle radius, or vector addition)
+6. "step_diagram": {"nodes": ["Step 1", "Step 2", "Step 3"], "descriptions": ["Detail 1", "Detail 2", "Detail 3"]} (2-4 nodes)
+7. "recap_card": {"bullets": ["Takeaway 1", "Takeaway 2", "Takeaway 3"], "practice_prompt": "Quick self-check question"}
+
+Plan 4 to 5 focused scenes starting with "title_hook", using "custom" (with `custom_snippet`) for rich animated visuals/3D/calculus, "equation_steps" for worked numbers, and ending with "recap_card"."""
 
 HF_FALLBACK_MODELS = [
     "Qwen/Qwen2.5-Coder-32B-Instruct",
@@ -233,17 +249,28 @@ def _has_target_script(text: str, lang_code: str) -> bool:
 
 
 def _gtx_translate(text: str, lang_code: str) -> str:
-    """Zero-key fallback translator when local 3B coding models return untranslated English."""
+    """Zero-key translator with retry/backoff when regional languages run concurrently."""
     if not text.strip():
         return text
-    resp = httpx.get(
-        "https://translate.googleapis.com/translate_a/single",
-        params={"client": "gtx", "sl": "en", "tl": lang_code, "dt": "t", "q": text},
-        timeout=8.0,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    return "".join(seg[0] for seg in (data[0] or []) if seg and seg[0]) or text
+    last_exc: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            resp = httpx.get(
+                "https://translate.googleapis.com/translate_a/single",
+                params={"client": "gtx", "sl": "en", "tl": lang_code, "dt": "t", "q": text},
+                timeout=10.0,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            out = "".join(seg[0] for seg in (data[0] or []) if seg and seg[0])
+            if out:
+                return out
+        except Exception as exc:
+            last_exc = exc
+            time.sleep(0.5 * (attempt + 1))
+    if last_exc:
+        raise last_exc
+    return text
 
 
 def translate_turns_for_language(
@@ -259,25 +286,30 @@ def translate_turns_for_language(
         for sc in plan.scenes
     }
 
-    # Primary: direct neural translation of clean English math prose (fast, fluent hi/mr/ta)
+    # Primary: direct neural translation of clean English math prose (per-turn resilient so 1 failure never drops all scenes)
     gtx_out: Dict[str, List[Dict[str, str]]] = {}
-    gtx_ok = True
+    any_translated = False
     for sc in plan.scenes:
         t_list: List[Dict[str, str]] = []
         for trn in source_turns[sc.id]:
+            sp, cp = trn["spoken"], trn["caption"]
             try:
-                sp = _gtx_translate(trn["spoken"], lang_code)
-                cp = _gtx_translate(trn["caption"], lang_code)
-                if not _has_target_script(sp, lang_code):
-                    gtx_ok = False
-                t_list.append({"speaker": trn["speaker"], "spoken": sp, "caption": cp})
+                cand_sp = _gtx_translate(sp, lang_code)
+                if _has_target_script(cand_sp, lang_code):
+                    sp = cand_sp
+                    any_translated = True
             except Exception:
-                gtx_ok = False
-                break
-        if not gtx_ok:
-            break
+                pass
+            try:
+                cand_cp = _gtx_translate(cp, lang_code)
+                if _has_target_script(cand_cp, lang_code):
+                    cp = cand_cp
+                    any_translated = True
+            except Exception:
+                pass
+            t_list.append({"speaker": trn["speaker"], "spoken": sp, "caption": cp})
         gtx_out[sc.id] = t_list
-    if gtx_ok and gtx_out:
+    if any_translated:
         return gtx_out
 
     # Offline fallback: LLM translation if GTX is unreachable

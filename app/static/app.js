@@ -23,6 +23,16 @@ const fmtClock = (s) => {
   return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 };
 
+const fmtEtaHuman = (s, status = "running") => {
+  if (status === "done") return "Complete";
+  if (status === "error") return "Stopped";
+  const n = Math.max(0, Math.round(s));
+  if (n <= 5) return "Finalizing...";
+  if (n < 60) return `~${n}s left`;
+  const m = Math.floor(n / 60), rem = n % 60;
+  return rem ? `~${m}m ${rem}s left` : `~${m}m left`;
+};
+
 async function loadHealth() {
   const box = document.getElementById("backend-badges");
   try {
@@ -80,8 +90,15 @@ function playLesson(lesson, langKey = null) {
       <a class="dl-btn primary-dl" href="${videoSrc}" download="${lesson.id}_${activeLg}.mp4">Download MP4</a>
       <a class="dl-btn" href="${vttSrc}" download="${lesson.id}_${activeLg}.vtt">Subtitles (.vtt)</a>
       <a class="dl-btn" href="${srtSrc}" download="${lesson.id}_${activeLg}.srt">Subtitles (.srt)</a>
+      <button id="theater-toggle" type="button" class="dl-btn" title="Expand or compact video player">Theater Mode</button>
     </div>
   `;
+
+  document.getElementById("theater-toggle")?.addEventListener("click", (e) => {
+    const layout = document.querySelector(".layout");
+    const expanded = layout?.classList.toggle("theater");
+    e.currentTarget.textContent = expanded ? "Compact View" : "Theater Mode";
+  });
 
   player.querySelectorAll(".lang-tab").forEach((btn) => {
     btn.onclick = () => playLesson(lesson, btn.dataset.lang);
@@ -286,9 +303,9 @@ document.getElementById("generate-form").onsubmit = async (e) => {
   let clientElapsed = 0, clientEta = 90, curStage = "ingest", tipIdx = 0, poll = null;
   const ticker = setInterval(() => {
     clientElapsed += 1;
-    if (clientEta > 2) clientEta -= 1;
+    if (clientEta > 6) clientEta -= 1;
     elapsedEl.textContent = `Elapsed ${fmtClock(clientElapsed)}`;
-    etaEl.textContent = `ETA ~${fmtClock(clientEta)}`;
+    etaEl.textContent = fmtEtaHuman(clientEta);
     if (clientElapsed % 4 === 0) {
       const tips = STAGE_TIPS[curStage] || STAGE_TIPS.render;
       tipEl.textContent = tips[tipIdx++ % tips.length];
@@ -299,7 +316,7 @@ document.getElementById("generate-form").onsubmit = async (e) => {
     const res = await fetch("/api/generate", { method: "POST", body: new FormData(e.target) });
     const job = await res.json();
     if (!res.ok) throw new Error(job.detail || "Request failed");
-    if (typeof job.initial_eta_sec === "number") { clientEta = job.initial_eta_sec; etaEl.textContent = `ETA ~${fmtClock(clientEta)}`; }
+    if (typeof job.initial_eta_sec === "number") { clientEta = job.initial_eta_sec; etaEl.textContent = fmtEtaHuman(clientEta); }
 
     poll = setInterval(async () => {
       try {
@@ -307,16 +324,17 @@ document.getElementById("generate-form").onsubmit = async (e) => {
         curStage = st.stage || "ingest";
         stageEl.textContent = curStage.toUpperCase();
         detailEl.textContent = st.detail || "";
+        if (curStage === "repair" && st.detail && st.detail !== box._lastRepairMsg) {
+          box._lastRepairMsg = st.detail;
+          showToast(st.detail);
+        }
         if (typeof st.elapsed_sec === "number") clientElapsed = st.elapsed_sec;
         if (typeof st.eta_sec === "number") clientEta = st.eta_sec;
-        if (typeof st.cpu_pct === "number" && typeof st.ram_gb === "number") {
-          sysEl.textContent = `CPU ${st.cpu_pct.toFixed(0)}% · RAM ${st.ram_gb.toFixed(1)} GB`;
-        }
         const pct = typeof st.progress_pct === "number" ? st.progress_pct : 15;
         fillEl.style.width = `${pct}%`;
         pctEl.textContent = `${pct}%`;
         elapsedEl.textContent = `Elapsed ${fmtClock(clientElapsed)}`;
-        etaEl.textContent = st.status === "done" ? "Complete" : `ETA ~${fmtClock(clientEta)}`;
+        etaEl.textContent = fmtEtaHuman(clientEta, st.status);
         if (typeof st.stage_index === "number") updateStepper(st.stage_index, st.status === "done");
 
         if (st.status === "done") {

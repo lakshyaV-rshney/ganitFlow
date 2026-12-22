@@ -215,19 +215,19 @@ class TestManimDryRunAndAPI(unittest.TestCase):
 
     def test_math_to_spoken_and_languages(self):
         self.assertGreaterEqual(len(SUPPORTED_LANGUAGES), 3)
-        self.assertEqual(math_to_spoken("ab=c"), "a times b equals c")
-        self.assertEqual(math_to_spoken("Area is (1/2)ab"), "Area is one half times a times b")
-        self.assertEqual(math_to_spoken("a^2 + b^2 = c^2"), "a squared plus b squared equals c squared")
-        self.assertEqual(math_to_spoken("a ^ 2 + b ^ 2"), "a squared plus b squared")
+        self.assertEqual(math_to_spoken("ab=c"), "A times B equals C")
+        self.assertEqual(math_to_spoken("Area is (1/2)ab"), "Area is one half times A times B")
+        self.assertEqual(math_to_spoken("a^2 + b^2 = c^2"), "A squared plus B squared equals C squared")
+        self.assertEqual(math_to_spoken("a ^ 2 + b ^ 2"), "A squared plus B squared")
         self.assertNotIn("^", math_to_spoken("x ^ y"))
-        self.assertIn("a equals 5. b equals 7", math_to_spoken("a = 5, b = 7"))
-        self.assertIn("3-4-5", math_to_spoken("Check a 3-4-5 triangle."))
+        self.assertIn("A equals 5. B equals 7", math_to_spoken("a = 5, b = 7"))
+        self.assertIn("3, 4, 5", math_to_spoken("Check a 3-4-5 triangle."))
         self.assertIn("is at", math_to_spoken("The box is at rest as we check."))
 
         from app.render.audio_engine import sanitize_subtitle_text
-        sub = sanitize_subtitle_text("Right triangles obey a^2 + b^2 = c^2!", speaker="pip")
-        self.assertEqual(sub, "Pip Right triangles obey a squared plus b squared equals c squared")
-        self.assertTrue(all(ch.isalnum() or ch.isspace() for ch in sub))
+        sub = sanitize_subtitle_text("Car's speed obeys a^2 + b^2 = c^2!", speaker="pip")
+        self.assertEqual(sub, "Pip: Car's speed obeys A squared plus B squared equals C squared!")
+        self.assertNotIn("^", sub)
         hi_sub = sanitize_subtitle_text("पाइथागोरस प्रमेय लागू होता है।", speaker="teacher", lang="hi")
         self.assertIn("पाइथागोरस", hi_sub)
         self.assertIn("प्रमेय", hi_sub)
@@ -263,6 +263,34 @@ class TestManimDryRunAndAPI(unittest.TestCase):
         self.assertEqual(formatted, "Pythagorean Theorem: a² + b² = c²")
         self.assertNotIn("^", formatted)
         self.assertEqual(ns["_clean_tex"]("c = \x08oxed{5}"), r"c = \boxed{5}")
+        for helper in (
+            "animate_tangent_slope", "animate_area_under_curve", "animate_pythagoras_squares",
+            "animate_3d_surface", "animate_3d_parametric_helix", "animate_vectors",
+            "animate_wave_motion", "animate_circle_theorems", "animate_matrix_transform",
+            "animate_binary_tree", "animate_pendulum_oscillation",
+        ):
+            self.assertTrue(hasattr(ns["BaseExplainerScene"], helper), f"Missing helper: {helper}")
+
+        # Verify custom Manim scene using composable animate_tangent_slope helper dry-runs cleanly
+        custom_plan = LessonPlan.model_validate({
+            **SAMPLE_PLAN_DICT,
+            "scenes": [
+                {
+                    "id": "custom_tangent",
+                    "title": "Derivative as Tangent Slope",
+                    "template": "custom",
+                    "turns": [{"speaker": "teacher", "spoken": "Watch the secant line approach the tangent slope.", "caption": "Secant approaches tangent."}],
+                    "params": {},
+                    "custom_snippet": "self.animate_tangent_slope(expr='x**2', x0=1.0, x1=2.4, label='f(x)=x^2', stage_floor=stage_floor, max_top=max_top)",
+                },
+                *SAMPLE_PLAN_DICT["scenes"][1:],
+            ],
+        })
+        with tempfile.TemporaryDirectory() as td:
+            sp = Path(td) / "custom_test.py"
+            classes = write_manim_script(custom_plan, {"scenes": {s.id: {"duration": 2.0} for s in custom_plan.scenes}}, sp)
+            dry_rep = dry_run_manim_file(sp, Path(td) / "media", classes)
+            self.assertTrue(dry_rep.ok, dry_rep.summary)
 
     def test_local_env_settings_roundtrip_and_masking(self):
         import os

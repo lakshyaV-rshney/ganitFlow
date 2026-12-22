@@ -132,9 +132,19 @@ class ETAEstimator:
         # During non-substep phases, don't claim >85% done before stage transitions
         cur_frac = self.sub_fraction if self.sub_fraction > 0 else min(0.85, stage_elapsed / max(1.0, cur_est))
         cur_rem = max(3.0, cur_est * (1.0 - cur_frac))
-        future_rem = sum(self.stage_estimates[s] for s in self.STAGE_ORDER[idx + 1 :])
-        eta_sec = max(3, int(round(cur_rem + future_rem)))
-        pct = min(98, max(3, int(round(100.0 * (completed_w + cur_est * cur_frac) / total_est))))
+        future_rem = sum(self.stage_estimates[s] for s in self.stage_estimates if s in self.STAGE_ORDER[idx + 1 :])
+        prior_rem = cur_rem + future_rem
+        progress_frac = min(0.98, max(0.03, (completed_w + cur_est * cur_frac) / total_est))
+        if progress_frac >= 0.14 and elapsed >= 4.0:
+            throughput_rem = max(3.0, (elapsed / progress_frac) - elapsed)
+            blended_rem = 0.55 * throughput_rem + 0.45 * prior_rem
+        else:
+            blended_rem = prior_rem
+        prev_eta = getattr(self, "_last_eta", blended_rem)
+        smoothed_rem = 0.6 * blended_rem + 0.4 * prev_eta
+        self._last_eta = smoothed_rem
+        eta_sec = max(3, int(round(smoothed_rem)))
+        pct = min(98, max(3, int(round(100.0 * progress_frac))))
         return {
             "stage": self.current_stage, "stage_index": idx, "detail": self.detail,
             "progress_pct": pct, "eta_sec": eta_sec, "elapsed_sec": round(elapsed, 1), "repair_count": self.repair_count,
@@ -246,11 +256,26 @@ async def run_lesson_pipeline(
 
         _emit(progress_hook, eta.enter_stage("render", f"Rendering {len(plan.scenes)} Manim scenes concurrently & muxing..."))
         script_path = lesson_dir / "render_lesson.py"
-        scene_classes = write_manim_script(plan, timings, script_path)
-        outputs = await asyncio.to_thread(
-            render_and_mux_lesson, plan, script_path, scene_classes, audio_dir, timings, lesson_dir, quality_key,
-            lambda d, t, m: _emit(progress_hook, eta.update_substep(d, t, m)),
-        )
+        outputs = None
+        for render_attempt in range(2):
+            scene_classes = write_manim_script(plan, timings, script_path)
+            try:
+                outputs = await asyncio.to_thread(
+                    render_and_mux_lesson, plan, script_path, scene_classes, audio_dir, timings, lesson_dir, quality_key,
+                    lambda d, t, m: _emit(progress_hook, eta.update_substep(d, t, m)),
+                )
+                break
+            except Exception as exc:
+                if render_attempt == 1:
+                    raise
+                _emit(progress_hook, {"stage": "repair", "detail": f"Render interrupted ({str(exc)[:80]}) — notifying user & re-running automatically..."})
+                # Clear custom_snippet fallback if a custom animation caused the runtime failure
+                for sc in plan.scenes:
+                    if sc.custom_snippet:
+                        sc.custom_snippet = None
+                        if sc.template == "custom":
+                            sc.template = "step_diagram"
+                            sc.params = {"nodes": [sc.title[:28], "Key Mechanism", "Result"], "descriptions": [t.caption[:80] for t in sc.turns[:3]]}
 
         eta.stage_actuals["render"] = round(time.time() - eta.stage_started_at, 2)
         total_elapsed = round(time.time() - eta.started_at, 1)
