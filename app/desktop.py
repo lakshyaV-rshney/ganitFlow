@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import atexit
+import ctypes
 import json
 import os
 import shutil
@@ -306,12 +307,103 @@ def _boot_and_load(window: webview.Window) -> None:
         window.load_url(SERVER_URL)
 
 
+def _configure_windows_taskbar_identity(icon_path: Path) -> None:
+    """Set explicit AppUserModelID so Windows pins ganitFlow instead of python.exe."""
+    if os.name != "nt":
+        return
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("lakshya.ganitflow.desktop")
+    except Exception:
+        pass
+
+
+def _apply_window_pin_properties(icon_path: Path) -> None:
+    """Bind RelaunchCommand/IconResource on the Win32 HWND so taskbar pinning uses ganitFlow.exe."""
+    if os.name != "nt":
+        return
+    try:
+        from ctypes import POINTER, Structure, byref, c_uint, c_void_p, c_wchar_p, sizeof
+        from ctypes.wintypes import DWORD, HWND
+
+        user32 = ctypes.windll.user32
+        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        if not hwnd:
+            return
+
+        class GUID(Structure):
+            _fields_ = [
+                ("Data1", DWORD),
+                ("Data2", ctypes.c_ushort),
+                ("Data3", ctypes.c_ushort),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        class PROPERTYKEY(Structure):
+            _fields_ = [("fmtid", GUID), ("pid", DWORD)]
+
+        class PROPVARIANT(Structure):
+            _fields_ = [
+                ("vt", ctypes.c_ushort),
+                ("wReserved1", ctypes.c_ushort),
+                ("wReserved2", ctypes.c_ushort),
+                ("wReserved3", ctypes.c_ushort),
+                ("pwszVal", c_wchar_p),
+                ("pad", c_void_p),
+            ]
+
+        def _make_guid(d1: int, d2: int, d3: int, d4: tuple[int, ...]) -> GUID:
+            return GUID(d1, d2, d3, (ctypes.c_ubyte * 8)(*d4))
+
+        iid_ipropertystore = _make_guid(
+            0x886D8EEB, 0x8CF2, 0x4446, (0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99)
+        )
+        fmtid_appuser = _make_guid(
+            0x9F4C2855, 0x9F79, 0x4B39, (0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3)
+        )
+
+        # Call SHGetPropertyStoreForWindow via vtable on IPropertyStore
+        shell32 = ctypes.windll.shell32
+        shell32.SHGetPropertyStoreForWindow.argtypes = [HWND, POINTER(GUID), POINTER(c_void_p)]
+        shell32.SHGetPropertyStoreForWindow.restype = ctypes.c_long
+
+        store = c_void_p()
+        if shell32.SHGetPropertyStoreForWindow(hwnd, byref(iid_ipropertystore), byref(store)) != 0 or not store:
+            return
+
+        # IPropertyStore vtable: QueryInterface(0), AddRef(1), Release(2), GetCount(3), GetAt(4), GetValue(5), SetValue(6), Commit(7)
+        vtable = ctypes.cast(ctypes.cast(store, POINTER(c_void_p))[0], POINTER(c_void_p))
+        set_value = ctypes.WINFUNCTYPE(ctypes.c_long, c_void_p, POINTER(PROPERTYKEY), POINTER(PROPVARIANT))(vtable[6])
+        commit = ctypes.WINFUNCTYPE(ctypes.c_long, c_void_p)(vtable[7])
+        release = ctypes.WINFUNCTYPE(c_uint, c_void_p)(vtable[2])
+
+        exe_candidate = PROJECT_ROOT / "ganitFlow.exe"
+        relaunch_cmd = f'"{exe_candidate}"' if exe_candidate.is_file() else f'"{sys.executable}" -m app.desktop'
+
+        props = [
+            (PROPERTYKEY(fmtid_appuser, 5), "lakshya.ganitflow.desktop"),  # PKEY_AppUserModel_ID
+            (PROPERTYKEY(fmtid_appuser, 2), relaunch_cmd),                 # PKEY_AppUserModel_RelaunchCommand
+            (PROPERTYKEY(fmtid_appuser, 4), "ganitFlow"),                  # PKEY_AppUserModel_RelaunchDisplayNameResource
+        ]
+        if icon_path.is_file():
+            props.append((PROPERTYKEY(fmtid_appuser, 3), f"{icon_path},0"))  # PKEY_AppUserModel_RelaunchIconResource
+
+        vt_lpwstr = 31
+        for key, val in props:
+            pv = PROPVARIANT(vt=vt_lpwstr, pwszVal=val)
+            set_value(store, byref(key), byref(pv))
+        commit(store)
+        release(store)
+    except Exception:
+        pass
+
+
 def launch_desktop() -> None:
     """Create the native Edge WebView2 window and tie server lifecycle to window close."""
     os.chdir(PROJECT_ROOT)
     storage_dir = Path(os.environ.get("LOCALAPPDATA", str(PROJECT_ROOT))) / "ganitFlow" / "webview_profile"
     storage_dir.mkdir(parents=True, exist_ok=True)
     icon_path = APP_DIR / "static" / "favicon.ico"
+    _configure_windows_taskbar_identity(icon_path)
 
     window = webview.create_window(
         title=WINDOW_TITLE,
@@ -324,8 +416,12 @@ def launch_desktop() -> None:
     )
     window.events.closed += lambda: _LIFECYCLE.cleanup()
 
+    def _startup(win: webview.Window) -> None:
+        _apply_window_pin_properties(icon_path)
+        _boot_and_load(win)
+
     webview.start(
-        func=_boot_and_load,
+        func=_startup,
         args=(window,),
         gui="edgechromium" if os.name == "nt" else None,
         private_mode=False,
