@@ -287,18 +287,19 @@ namespace GanitFlowUninstaller
                     catch { }
                 }
 
-                SetProgress(100, "Uninstall complete.");
+                SetProgress(100, wipeAll
+                    ? "Done! ganitFlow and all user data have been removed."
+                    : "Done! Runtime removed (saved lessons & .env preserved).");
                 BeginInvoke((Action)(() =>
                 {
-                    MessageBox.Show(
-                        wipeAll
-                            ? "ganitFlow and all user data have been completely removed."
-                            : "ganitFlow runtime has been removed. Saved lessons and .env were preserved.",
-                        "ganitFlow Uninstaller",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information
-                    );
-                    Close();
+                    _status.ForeColor = Color.FromArgb(52, 211, 153);
+                    _btnUninstall.Visible = false;
+                    _btnCancel.Text = "Close";
+                    _btnCancel.BackColor = Color.FromArgb(56, 189, 248);
+                    _btnCancel.ForeColor = Color.FromArgb(9, 10, 15);
+                    _btnCancel.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                    _btnCancel.Enabled = true;
+                    AcceptButton = _btnCancel;
                 }));
             });
         }
