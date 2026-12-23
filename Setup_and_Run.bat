@@ -134,6 +134,7 @@ powershell -NoProfile -Command ^
   "$src=(Get-ChildItem $ext -Directory | Select-Object -First 1).FullName;" ^
   "Get-ChildItem $src -Recurse -File | ForEach-Object {" ^
   "  $rel=$_.FullName.Substring($src.Length+1);" ^
+  "  if($rel -notmatch '^(app[\\/]|pyproject\.toml$|requirements\.txt$|Setup_and_Run\.bat$|\.env\.example$|README\.md$|LICENSE$)'){ return };" ^
   "  if($rel -match '^(\.env|\.venv|lessons|temp|app_profile|webview_profile)([\\\/]|$)'){ return };" ^
   "  $out=Join-Path $dest $rel;" ^
   "  $dir=Split-Path $out -Parent; if(!(Test-Path $dir)){ New-Item -ItemType Directory -Path $dir -Force | Out-Null };" ^

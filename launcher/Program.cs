@@ -645,12 +645,13 @@ namespace GanitFlowLauncher
         private static void CopyUpdatedTreePreservingUserData(string srcRoot, string dstRoot)
         {
             string runningExe = Path.GetFullPath(Application.ExecutablePath);
+            var runtimeAllowlist = new Regex(@"^(app[\\/]|pyproject\.toml$|requirements\.txt$|Setup_and_Run\.bat$|\.env\.example$|README\.md$|LICENSE$)", RegexOptions.IgnoreCase);
             var preserveRoots = new Regex(@"^(\.env|\.venv|lessons|temp|app_profile|webview_profile|\.ganitflow_version|\.ganitflow_req_hash)([\\/]|$)", RegexOptions.IgnoreCase);
 
             foreach (string file in Directory.GetFiles(srcRoot, "*", SearchOption.AllDirectories))
             {
                 string rel = file.Substring(srcRoot.Length).TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                if (preserveRoots.IsMatch(rel)) continue;
+                if (!runtimeAllowlist.IsMatch(rel) || preserveRoots.IsMatch(rel)) continue;
 
                 string destFile = Path.Combine(dstRoot, rel);
                 if (string.Equals(Path.GetFullPath(destFile), runningExe, StringComparison.OrdinalIgnoreCase)) continue;

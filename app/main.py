@@ -161,6 +161,7 @@ def api_update_apply() -> Dict[str, Any]:
         zip_resp = httpx.get(REPO_ZIP_URL, follow_redirects=True, timeout=60.0)
         zip_resp.raise_for_status()
         preserve = {".env", ".venv", "lessons", "temp", ".ganitflow_version", ".ganitflow_req_hash"}
+        allow_files = {"pyproject.toml", "requirements.txt", "Setup_and_Run.bat", ".env.example", "README.md", "LICENSE"}
         with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
             members = zf.namelist()
             prefix = members[0].split("/")[0] + "/" if members and "/" in members[0] else ""
@@ -170,6 +171,8 @@ def api_update_apply() -> Dict[str, Any]:
                 rel = m[len(prefix) :]
                 top = rel.split("/")[0]
                 if top in preserve:
+                    continue
+                if top != "app" and rel not in allow_files:
                     continue
                 dst = PROJECT_ROOT / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
