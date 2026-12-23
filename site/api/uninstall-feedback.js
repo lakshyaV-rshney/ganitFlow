@@ -3,9 +3,9 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: "Method not allowed" });
   }
 
-  const accessKey = process.env.WEB3FORMS_ACCESS_KEY;
-  if (!accessKey) {
-    return res.status(500).json({ error: "Missing WEB3FORMS_ACCESS_KEY" });
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({ error: "Missing RESEND_API_KEY" });
   }
 
   try {
@@ -16,26 +16,29 @@ export default async function handler(req, res) {
     const wiped = body.wipedUserData ? "Yes (full wipe)" : "No (lessons & .env kept)";
     const os = String(body.os || "Windows").slice(0, 120);
 
-    const payload = {
-      access_key: accessKey,
-      subject: `ganitFlow Uninstall (${edition}): ${reason}`,
-      from_name: "ganitFlow Uninstaller",
-      message: [
-        `ganitFlow Desktop Studio was uninstalled.`,
-        ``,
-        `Edition: ${edition}`,
-        `Reason: ${reason}`,
-        `Feedback Note: ${note}`,
-        `Wiped User Data: ${wiped}`,
-        `OS: ${os}`,
-        `Timestamp (UTC): ${new Date().toISOString()}`,
-      ].join("\n"),
-    };
+    const text = [
+      "ganitFlow Desktop Studio was uninstalled.",
+      "",
+      `Edition: ${edition}`,
+      `Reason: ${reason}`,
+      `Feedback Note: ${note}`,
+      `Wiped User Data: ${wiped}`,
+      `OS: ${os}`,
+      `Timestamp (UTC): ${new Date().toISOString()}`,
+    ].join("\n");
 
-    const upstream = await fetch("https://api.web3forms.com/submit", {
+    const upstream = await fetch("https://api.resend.com/emails", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(payload),
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: "ganitFlow Uninstaller <onboarding@resend.dev>",
+        to: ["creativelakshya.1@gmail.com"],
+        subject: `ganitFlow Uninstall (${edition}): ${reason}`,
+        text,
+      }),
     });
 
     const data = await upstream.json().catch(() => ({}));
