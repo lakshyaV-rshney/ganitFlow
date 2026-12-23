@@ -85,7 +85,7 @@ class ETAEstimator:
         self.current_stage, self.detail, self.sub_fraction, self.repair_count = "ingest", "Preparing...", 0.0, 0
         self.stage_actuals: Dict[str, float] = {}
 
-        default_scenes = 3 if depth == "simple" else 5
+        default_scenes = 4 if depth == "simple" else 5
         waves = max(1, (default_scenes + 2) // 3)
         extra_trans = max(0, self.num_langs - 1) * 10.0
 

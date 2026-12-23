@@ -17,7 +17,7 @@ from typing import Optional
 
 import webview
 
-from app.config import APP_DIR, PROJECT_ROOT, get_ollama_base_url
+from app.config import APP_DIR, PROJECT_ROOT, get_ollama_base_url, get_skip_ollama
 
 SERVER_URL = "http://127.0.0.1:8000"
 HEALTH_URL = f"{SERVER_URL}/api/health"
@@ -221,6 +221,8 @@ def _find_ollama_exe() -> Optional[str]:
 
 
 def _ensure_ollama_running() -> None:
+    if get_skip_ollama():
+        return
     tags_url = f"{get_ollama_base_url()}/api/tags"
     if _http_ok(tags_url, timeout=1.2):
         return

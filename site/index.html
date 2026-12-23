@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ganitFlow — Textbook-Grounded AI to Verified Manim STEM Explainers</title>
+  <meta name="description" content="Open-source local-first desktop studio converting textbook topics, PDFs, and whiteboard photos into verified 90s+ Manim STEM explainer videos." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <span class="brand-mark">gF</span>
+        <span class="brand-name">ganitFlow</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#editions">Downloads</a>
+        <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener">GitHub</a>
+        <button id="site-theme-btn" type="button" class="btn-ghost sm">Light Mode</button>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill">Open-Source MIT · Windows Desktop &amp; Offline Studio</div>
+          <h1>Verified Manim STEM Videos. Zero Hallucinated Math.</h1>
+          <p class="lead">
+            Drop a textbook PDF, whiteboard photo, or theorem prompt. ganitFlow grounds every formula,
+            verifies Manim scenes with SymPy/AST dry-runs, and renders 90s+ narrated explainers in
+            English, Hindi, Marathi, and Tamil.
+          </p>
+          <div class="cta-row">
+            <a href="#editions" class="btn-primary">Choose Your Edition</a>
+            <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener" class="btn-secondary">View Source on GitHub</a>
+          </div>
+          <div class="metrics">
+            <div><strong>~90s / ~150s</strong><span>Structured STEM lessons</span></div>
+            <div><strong>4 Languages</strong><span>EN · HI · MR · TA voiceover</span></div>
+            <div><strong>-14 LUFS</strong><span>Broadcast-mastered audio</span></div>
+          </div>
+        </div>
+        <div class="hero-card">
+          <div class="code-bar"><span></span><span></span><span></span><em>pipeline.py</em></div>
+          <pre><code>1. Ingest   PyMuPDF + RapidOCR grounding
+2. Plan     4–6 scene pedagogical JSON
+3. Verify   SymPy + AST + Manim dry-run
+4. Voice    Gemini TTS / Edge-TTS (-14 LUFS)
+5. Render   480p / 720p / 1080p MP4 + VTT</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">Architecture</span>
+          <h2>Built for Teachers, Creators &amp; Self-Learners</h2>
+        </div>
+        <div class="grid-3">
+          <article class="card">
+            <h3>Pedagogical Depth (~90s+)</h3>
+            <p>Every Simple lesson builds real intuition across 4 scenes: hook, visual mechanism, worked numerical example, and recap—no shallow 30-second filler.</p>
+          </article>
+          <article class="card">
+            <h3>Silent One-Click Setup</h3>
+            <p>Native Edge WebView2 shell with zero-terminal silent dependency bootstrapping and in-dashboard GitHub auto-updates.</p>
+          </article>
+          <article class="card">
+            <h3>Light &amp; Dark Studio</h3>
+            <p>Switch between Dark and Light themes anytime, manage API keys in-app, or toggle Cloud-Only mode to skip local Ollama completely.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="editions" class="section alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">4 Editions</span>
+          <h2>Pick the Build That Fits Your Machine</h2>
+          <p class="sub">All desktop builds include the native WebView2 studio, Manim verifier, and in-app auto-updater.</p>
+        </div>
+        <div class="grid-4">
+          <article class="edition-card featured">
+            <span class="tag">Recommended</span>
+            <h3>1. Full Studio</h3>
+            <p class="stack">HF + Ollama + Gemini + MS Edge</p>
+            <p>Hybrid power: Hugging Face Qwen-32B cloud planning with local Ollama 3B offline fallback, plus Gemini TTS and free Edge-TTS.</p>
+            <ul>
+              <li>Works online &amp; offline</li>
+              <li>Best math &amp; voice quality</li>
+              <li>Auto-rotates API keys</li>
+            </ul>
+            <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases/latest" target="_blank" rel="noopener" class="btn-primary full">Full Studio (.exe)</a>
+          </article>
+
+          <article class="edition-card">
+            <span class="tag">Air-Gapped</span>
+            <h3>2. 100% Offline</h3>
+            <p class="stack">Ollama + MS Edge Only</p>
+            <p>Zero cloud API keys required. Ideal for privacy-first labs, classrooms, and offline study setups.</p>
+            <ul>
+              <li>Zero API keys needed</li>
+              <li>Local Ollama Qwen-3B</li>
+              <li>Free Edge-TTS fallback</li>
+            </ul>
+            <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases/latest" target="_blank" rel="noopener" class="btn-secondary full">Offline Edition (.exe)</a>
+          </article>
+
+          <article class="edition-card">
+            <span class="tag">Zero GPU</span>
+            <h3>3. Cloud Lite</h3>
+            <p class="stack">HF + Gemini API Only</p>
+            <p>Skips local Ollama completely—no 2 GB model download and no GPU/VRAM needed. Runs smoothly on any thin laptop.</p>
+            <ul>
+              <li>Skips Ollama install</li>
+              <li>Uses HF Tokens + Gemini</li>
+              <li>Smallest disk footprint</li>
+            </ul>
+            <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases/latest" target="_blank" rel="noopener" class="btn-secondary full">Cloud Lite (.exe)</a>
+          </article>
+
+          <article class="edition-card">
+            <span class="tag">Developers</span>
+            <h3>4. Fork &amp; Customize</h3>
+            <p class="stack">MIT Open-Source Repo</p>
+            <p>Clone the full Python + FastAPI + C# WebView2 source, add custom Manim helpers, or wire your own LLM endpoints.</p>
+            <ul>
+              <li>Full Python &amp; C# source</li>
+              <li>Custom Manim templates</li>
+              <li>PRs &amp; forks welcome</li>
+            </ul>
+            <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener" class="btn-secondary full">Fork on GitHub →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>ganitFlow · Built by <a href="https://lakshyavarshney.vercel.app" target="_blank" rel="noopener">Lakshya Varshney</a></span>
+      <span>MIT License · <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener">github.com/lakshyaV-rshney/ganitFlow</a></span>
+    </div>
+  </footer>
+
+  <script>
+    const btn = document.getElementById("site-theme-btn");
+    const apply = (t) => {
+      document.documentElement.setAttribute("data-theme", t);
+      localStorage.setItem("gf_site_theme", t);
+      btn.textContent = t === "light" ? "Dark Mode" : "Light Mode";
+    };
+    apply(localStorage.getItem("gf_site_theme") || "dark");
+    btn.onclick = () => apply(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
+  </script>
+</body>
+</html>

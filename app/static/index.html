@@ -29,7 +29,9 @@
       <div id="backend-badges" class="badges">
         <span class="badge">Checking backends...</span>
       </div>
-      <button id="settings-btn" type="button" class="secondary sm">API Keys / .env</button>
+      <button id="update-btn" type="button" class="secondary sm">Check Updates</button>
+      <button id="theme-toggle" type="button" class="secondary sm" title="Toggle Light / Dark theme">Light Mode</button>
+      <button id="settings-btn" type="button" class="secondary sm">Settings / .env</button>
     </div>
   </header>
 
@@ -219,6 +221,12 @@
         <div class="field">
           <label for="cfg-hf-model">Hugging Face Model ID</label>
           <input id="cfg-hf-model" type="text" placeholder="Qwen/Qwen2.5-Coder-32B-Instruct" />
+        </div>
+        <div class="field">
+          <label class="chip toggle-chip" style="justify-content:flex-start; gap:.55rem;">
+            <input id="cfg-skip-ollama" type="checkbox" />
+            <span>Cloud-Only Mode (Skip local Ollama &amp; use HF Tokens only)</span>
+          </label>
         </div>
         <div class="modal-actions">
           <span id="settings-msg" class="subtitle"></span>

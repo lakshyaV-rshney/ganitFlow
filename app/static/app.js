@@ -47,9 +47,14 @@ async function loadHealth() {
       s.textContent = txt;
       box.appendChild(s);
     };
-    add(ol.reachable && ol.model_ready, ol.reachable ? (ol.model_ready ? `Ollama: ${ol.configured_model}` : `Pull ${ol.configured_model}`) : "Ollama offline");
+    add(
+      ol.skipped ? true : (ol.reachable && ol.model_ready),
+      ol.skipped ? "Cloud-Only (HF)" : (ol.reachable ? (ol.model_ready ? `Ollama: ${ol.configured_model}` : `Pull ${ol.configured_model}`) : "Ollama offline")
+    );
     add(!!settings.gemini_configured, settings.gemini_configured ? `Gemini TTS (${settings.gemini_count || 1})` : "Edge-TTS (Free)");
     add(hf.token_configured, hf.token_configured ? `HF Tokens (${hf.token_count || 1})` : "No HF_TOKEN");
+    const aiSel = document.getElementById("ai-backend");
+    if (aiSel && settings.ai_backend) aiSel.value = settings.ai_backend;
   } catch {
     box.innerHTML = '<span class="badge warn">Offline mode</span>';
   }
@@ -381,6 +386,57 @@ function renderSettingsSnapshot(s) {
   hBadge.className = `badge ${s.hf_configured ? "ok" : ""}`;
   hBadge.textContent = s.hf_configured ? `${s.hf_count} token(s): ${(s.hf_masked || [])[0] || "saved"}` : "Local Ollama";
   document.getElementById("clear-hf-btn").classList.toggle("hidden", !s.hf_configured);
+  const skipEl = document.getElementById("cfg-skip-ollama");
+  if (skipEl) skipEl.checked = !!s.skip_ollama;
+}
+
+function applyTheme(theme) {
+  const t = theme === "light" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", t);
+  localStorage.setItem("ganitflow_theme", t);
+  const btn = document.getElementById("theme-toggle");
+  if (btn) btn.textContent = t === "light" ? "Dark Mode" : "Light Mode";
+}
+
+let _updateState = { update_available: false };
+async function checkDashboardUpdates(manual = false) {
+  const btn = document.getElementById("update-btn");
+  if (!btn) return;
+  if (manual) btn.textContent = "Checking...";
+  try {
+    const res = await fetch("/api/update/status");
+    const data = await res.json();
+    _updateState = data;
+    if (data.update_available) {
+      btn.textContent = `Update (${data.remote_sha})`;
+      btn.classList.add("btn-update-ready");
+      if (manual) await applyDashboardUpdate();
+    } else {
+      btn.textContent = `Up to date (${data.local_sha})`;
+      btn.classList.remove("btn-update-ready");
+      if (manual) showToast(`Already on latest build (${data.local_sha}).`);
+    }
+  } catch {
+    btn.textContent = "Check Updates";
+    if (manual) showToast("Could not reach GitHub for update check.");
+  }
+}
+
+async function applyDashboardUpdate() {
+  const btn = document.getElementById("update-btn");
+  if (btn) { btn.disabled = true; btn.textContent = "Updating..."; }
+  try {
+    const res = await fetch("/api/update/apply", { method: "POST" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Update failed");
+    if (btn) { btn.textContent = `Updated (${data.new_sha})`; btn.classList.remove("btn-update-ready"); }
+    showToast(`Updated to ${data.new_sha}! Restart ganitFlow to apply.`);
+  } catch (err) {
+    if (btn) btn.textContent = "Retry Update";
+    showToast(`Update error: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function openSettingsModal() {
@@ -401,9 +457,19 @@ function closeSettingsModal() {
 }
 
 window.addEventListener("DOMContentLoaded", () => {
+  applyTheme(localStorage.getItem("ganitflow_theme") || "dark");
   loadHealth();
   loadLessons(false);
+  checkDashboardUpdates(false);
 
+  document.getElementById("theme-toggle").onclick = () => {
+    const cur = document.documentElement.getAttribute("data-theme") || "dark";
+    applyTheme(cur === "light" ? "dark" : "light");
+  };
+  document.getElementById("update-btn").onclick = () => {
+    if (_updateState.update_available) applyDashboardUpdate();
+    else checkDashboardUpdates(true);
+  };
   document.getElementById("settings-btn").onclick = openSettingsModal;
   document.getElementById("settings-close").onclick = closeSettingsModal;
   document.getElementById("settings-modal").onclick = (e) => { if (e.target.id === "settings-modal") closeSettingsModal(); };
@@ -439,10 +505,13 @@ window.addEventListener("DOMContentLoaded", () => {
     try {
       const gVal = document.getElementById("cfg-gemini").value.trim();
       const hVal = document.getElementById("cfg-hf").value.trim();
+      const skipOllama = !!document.getElementById("cfg-skip-ollama")?.checked;
       const payload = {
         ollama_model: document.getElementById("cfg-ollama-model").value.trim(),
         ollama_base_url: document.getElementById("cfg-ollama-url").value.trim(),
         hf_model: document.getElementById("cfg-hf-model").value.trim(),
+        skip_ollama: skipOllama,
+        ai_backend: skipOllama ? "hf" : "auto",
         gemini_keys: gVal ? gVal : null,
         hf_tokens: hVal ? hVal : null,
         clear_gemini: clearGeminiRequested && !gVal,

@@ -15,6 +15,7 @@ from app.config import (
     get_hf_model,
     get_ollama_base_url,
     get_ollama_model,
+    get_skip_ollama,
     load_hf_tokens,
 )
 from app.ai.schema import LessonPlan
@@ -23,7 +24,7 @@ BackendChoice = Literal["auto", "ollama", "hf"]
 
 SYSTEM_PROMPT = """You are ganitFlow, an expert STEM visual-explainer planner and Manim scene architect.
 Ground EVERY mathematical fact, formula, and concept strictly in the user-supplied textbook/topic input.
-Use simple, clear, pedagogical English. Include occasional short curiosity questions from speaker "pip" ("Wait—why does...?") answered clearly by speaker "teacher".
+Use clear, rich, pedagogical English. Every scene MUST deliver concrete teaching value—definitions, physical/geometric intuition, and worked numbers—never filler. If speaker "pip" asks a short curiosity question ("Wait—why does...?"), speaker "teacher" MUST immediately answer it with a clear explanation in the very next turn of the same scene. At most ONE "pip" question per scene; the majority of turns MUST be "teacher" explanations.
 
 PEDAGOGICAL DEPTH RULES (CRITICAL):
 - NEVER merely restate the topic title or repeat the user's prompt. Every scene must add real teaching value:
@@ -53,6 +54,11 @@ Return ONLY a valid JSON object matching this exact structure (do NOT put "|" ch
           "speaker": "pip",
           "spoken": "Wait, why do we square the sides instead of just adding a plus b?",
           "caption": "Why square a and b instead of adding a + b?"
+        },
+        {
+          "speaker": "teacher",
+          "spoken": "Because lengths along two perpendicular directions combine by area, not straight-line addition. A three-four-five triangle has three plus four equal to seven, which is larger than five, while nine plus sixteen equals twenty-five!",
+          "caption": "Perpendicular sides combine by area: 3^2 + 4^2 = 9 + 16 = 25 = 5^2."
         }
       ],
       "params": {"subtitle": "Right Triangle Area Balance", "highlight_tex": "a^2 + b^2 = c^2"}
@@ -139,19 +145,22 @@ def check_backends() -> Dict[str, Any]:
     """Inspect reachability of local Ollama and Hugging Face Inference API config."""
     ollama_url = get_ollama_base_url()
     ollama_model = get_ollama_model()
+    skip_ollama = get_skip_ollama()
     ollama_up = False
     installed_models: List[str] = []
-    try:
-        resp = httpx.get(f"{ollama_url}/api/tags", timeout=2.0)
-        if resp.is_success:
-            ollama_up = True
-            installed_models = [m.get("name", "") for m in resp.json().get("models", []) if m.get("name")]
-    except Exception:
-        pass
+    if not skip_ollama:
+        try:
+            resp = httpx.get(f"{ollama_url}/api/tags", timeout=2.0)
+            if resp.is_success:
+                ollama_up = True
+                installed_models = [m.get("name", "") for m in resp.json().get("models", []) if m.get("name")]
+        except Exception:
+            pass
 
     hf_tokens = load_hf_tokens()
     return {
         "ollama": {
+            "skipped": skip_ollama,
             "reachable": ollama_up,
             "base_url": ollama_url,
             "configured_model": ollama_model,
@@ -221,9 +230,14 @@ def generate_lesson_plan(
 ) -> AIResult:
     """Generate a structured LessonPlan from grounded textbook input at simple or deep depth."""
     depth_instruction = (
-        "Explanation Depth = SIMPLE: Create EXACTLY 3 concise scenes (title_hook -> 1 core visual scene -> recap_card). Use everyday intuition, brief turns, minimal equations."
+        "Explanation Depth = SIMPLE (~85-100 seconds total video): Create EXACTLY 4 rich, clear scenes "
+        "(1: title_hook with real-world intuition -> 2: core visual mechanism -> 3: concrete worked numerical example in equation_steps -> 4: recap_card). "
+        "Each scene MUST have 3 to 4 substantive turns (mostly 'teacher' explaining step-by-step in 18-30 words per turn; at most 1 'pip' question per scene, ALWAYS answered immediately by 'teacher'). "
+        "Target 200-250 total spoken words across the 4 scenes so the lesson teaches real intuition and a full worked example without rushing."
         if depth == "simple"
-        else "Explanation Depth = DEEP: Create 5 thorough scenes (title_hook -> visual intuition -> formal equation_steps derivation -> worked numerical example -> recap_card). Cover edge cases and rigorous reasoning."
+        else "Explanation Depth = DEEP (~130-160 seconds total video): Create 5 to 6 thorough scenes "
+        "(title_hook -> visual intuition -> formal equation_steps derivation -> worked numerical example -> edge cases/pitfalls -> recap_card). "
+        "Each scene MUST have 3 to 5 substantive turns (mostly 'teacher' explanations; every 'pip' question immediately answered by 'teacher'). Cover edge cases and rigorous reasoning."
     )
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT},
@@ -325,7 +339,10 @@ def translate_turns_for_language(
         },
         {"role": "user", "content": json.dumps(source_turns, ensure_ascii=False)},
     ]
-    order = ["hf", "ollama"] if (backend == "auto" and load_hf_tokens()) else (["ollama", "hf"] if backend == "auto" else [backend])
+    if backend == "auto":
+        order = ["hf"] if get_skip_ollama() else (["hf", "ollama"] if load_hf_tokens() else ["ollama", "hf"])
+    else:
+        order = [backend]
     for provider in order:
         try:
             raw, _ = _call_ollama(messages, use_schema=False) if provider == "ollama" else _call_huggingface(messages)
@@ -374,7 +391,10 @@ def repair_lesson_plan(
 
 
 def _run_plan_messages(messages: List[Dict[str, str]], backend: BackendChoice) -> AIResult:
-    order = ["ollama", "hf"] if backend == "auto" else [backend]
+    if backend == "auto":
+        order = ["hf"] if get_skip_ollama() else ["ollama", "hf"]
+    else:
+        order = [backend]
     errors: List[str] = []
 
     for provider in order:

@@ -3,19 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import re
 import shutil
+import subprocess
 import time
 import uuid
+import zipfile
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+import httpx
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.ai.router import check_backends
-from app.config import APP_DIR, LESSONS_DIR, QUALITY_PROFILES, ensure_dirs, get_settings_snapshot, update_local_env
+from app.config import APP_DIR, LESSONS_DIR, PROJECT_ROOT, QUALITY_PROFILES, ensure_dirs, get_settings_snapshot, silent_subprocess_kwargs, update_local_env
 from app.pipeline import ETAEstimator, list_lessons, run_lesson_pipeline
 from app.render.audio_engine import SUPPORTED_LANGUAGES
 
@@ -32,6 +37,8 @@ class SettingsUpdateRequest(BaseModel):
     hf_tokens: Optional[str] = None
     clear_gemini: bool = False
     clear_hf: bool = False
+    skip_ollama: Optional[bool] = None
+    ai_backend: Optional[str] = None
 
 
 @app.get("/api/health")
@@ -59,8 +66,120 @@ def api_save_settings(payload: SettingsUpdateRequest) -> Dict[str, Any]:
         hf_tokens=payload.hf_tokens,
         clear_gemini=payload.clear_gemini,
         clear_hf=payload.clear_hf,
+        skip_ollama=payload.skip_ollama,
+        ai_backend=payload.ai_backend,
     )
     return {"saved": True, "settings": snapshot, "backends": check_backends()}
+
+
+REPO_SHA_URL = "https://api.github.com/repos/lakshyaV-rshney/ganitFlow/commits/main"
+REPO_ZIP_URL = "https://github.com/lakshyaV-rshney/ganitFlow/archive/refs/heads/main.zip"
+
+
+def _local_build_sha() -> tuple[str, str]:
+    git_dir = PROJECT_ROOT / ".git"
+    if git_dir.is_dir():
+        try:
+            res = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=str(PROJECT_ROOT),
+                capture_output=True,
+                text=True,
+                timeout=3,
+                **silent_subprocess_kwargs(),
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return res.stdout.strip(), "git"
+        except Exception:
+            pass
+    ver_file = PROJECT_ROOT / ".ganitflow_version"
+    if ver_file.is_file():
+        return ver_file.read_text(encoding="utf-8").strip(), "standalone"
+    return "", "standalone"
+
+
+@app.get("/api/update/status")
+def api_update_status() -> Dict[str, Any]:
+    local_sha, mode = _local_build_sha()
+    remote_sha = ""
+    online = False
+    try:
+        resp = httpx.get(
+            REPO_SHA_URL,
+            headers={"Accept": "application/vnd.github.sha", "User-Agent": "ganitFlow-Updater"},
+            timeout=5.0,
+        )
+        if resp.is_success:
+            remote_sha = resp.text.strip()
+            online = True
+    except Exception:
+        pass
+    update_available = bool(online and remote_sha and local_sha and remote_sha.lower() != local_sha.lower())
+    return {
+        "online": online,
+        "mode": mode,
+        "local_sha": local_sha[:7] if local_sha else "local",
+        "remote_sha": remote_sha[:7] if remote_sha else "",
+        "update_available": update_available,
+    }
+
+
+@app.post("/api/update/apply")
+def api_update_apply() -> Dict[str, Any]:
+    local_sha, mode = _local_build_sha()
+    if mode == "git":
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(PROJECT_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            **silent_subprocess_kwargs(),
+        )
+        if dirty.stdout.strip():
+            raise HTTPException(status_code=409, detail="Local git workspace has uncommitted changes.")
+        pull = subprocess.run(
+            ["git", "pull", "--ff-only", "origin", "main"],
+            cwd=str(PROJECT_ROOT),
+            capture_output=True,
+            text=True,
+            timeout=30,
+            **silent_subprocess_kwargs(),
+        )
+        if pull.returncode != 0:
+            raise HTTPException(status_code=500, detail=pull.stderr.strip() or "git pull failed.")
+        new_sha, _ = _local_build_sha()
+        return {"updated": True, "new_sha": new_sha[:7], "restart_required": True}
+
+    try:
+        sha_resp = httpx.get(
+            REPO_SHA_URL,
+            headers={"Accept": "application/vnd.github.sha", "User-Agent": "ganitFlow-Updater"},
+            timeout=8.0,
+        )
+        remote_sha = sha_resp.text.strip() if sha_resp.is_success else ""
+        zip_resp = httpx.get(REPO_ZIP_URL, follow_redirects=True, timeout=60.0)
+        zip_resp.raise_for_status()
+        preserve = {".env", ".venv", "lessons", "temp", ".ganitflow_version", ".ganitflow_req_hash"}
+        with zipfile.ZipFile(io.BytesIO(zip_resp.content)) as zf:
+            members = zf.namelist()
+            prefix = members[0].split("/")[0] + "/" if members and "/" in members[0] else ""
+            for m in members:
+                if not m.startswith(prefix) or m.endswith("/"):
+                    continue
+                rel = m[len(prefix) :]
+                top = rel.split("/")[0]
+                if top in preserve:
+                    continue
+                dst = PROJECT_ROOT / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                with zf.open(m) as src_f, open(dst, "wb") as dst_f:
+                    shutil.copyfileobj(src_f, dst_f)
+        if remote_sha:
+            (PROJECT_ROOT / ".ganitflow_version").write_text(remote_sha, encoding="utf-8")
+        return {"updated": True, "new_sha": remote_sha[:7] if remote_sha else "latest", "restart_required": True}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Update failed: {exc}")
 
 
 @app.get("/api/lessons")

@@ -55,6 +55,17 @@ def get_hf_model() -> str:
     return os.environ.get("HF_MODEL") or "Qwen/Qwen2.5-Coder-32B-Instruct"
 
 
+def get_skip_ollama() -> bool:
+    return (os.environ.get("GANITFLOW_SKIP_OLLAMA") or "").strip().lower() in ("1", "true", "yes")
+
+
+def get_default_backend() -> str:
+    val = (os.environ.get("AI_BACKEND") or "").strip().lower()
+    if val in ("auto", "ollama", "hf"):
+        return val
+    return "hf" if get_skip_ollama() else "auto"
+
+
 def load_hf_tokens() -> List[Tuple[str, str]]:
     """Collect deduplicated Hugging Face tokens from the local .env."""
     return _collect_keys(["HF_TOKEN", "HUGGINGFACE_HUB_TOKEN"] + [f"HF_TOKEN_{i}" for i in range(1, 11)])
@@ -132,6 +143,8 @@ def get_settings_snapshot(env_path: Optional[Path] = None) -> Dict[str, Any]:
         "ollama_base_url": get_ollama_base_url(),
         "ollama_model": get_ollama_model(),
         "hf_model": get_hf_model(),
+        "skip_ollama": get_skip_ollama(),
+        "ai_backend": get_default_backend(),
         "gemini_configured": bool(gemini_keys),
         "gemini_count": len(gemini_keys),
         "gemini_masked": [_mask_secret(v) for _, v in gemini_keys],
@@ -174,6 +187,8 @@ def update_local_env(
     hf_tokens: Optional[str] = None,
     clear_gemini: bool = False,
     clear_hf: bool = False,
+    skip_ollama: Optional[bool] = None,
+    ai_backend: Optional[str] = None,
     env_path: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Persist runtime config to the project-local .env file and hot-reload os.environ."""
@@ -189,12 +204,18 @@ def update_local_env(
         ("OLLAMA_BASE_URL", ollama_base_url),
         ("OLLAMA_MODEL", ollama_model),
         ("HF_MODEL", hf_model),
+        ("AI_BACKEND", ai_backend),
     ):
         if val is not None:
             clean = val.strip()
             if clean:
                 set_key(str(target), key, clean)
                 os.environ[key] = clean
+
+    if skip_ollama is not None:
+        flag = "1" if skip_ollama else "0"
+        set_key(str(target), "GANITFLOW_SKIP_OLLAMA", flag)
+        os.environ["GANITFLOW_SKIP_OLLAMA"] = flag
 
     _apply_key_group(
         target,

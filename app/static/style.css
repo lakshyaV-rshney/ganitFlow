@@ -137,5 +137,18 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .input-row { display: flex; gap: .45rem; align-items: center; margin-bottom: .82rem; }
 .input-row input { margin-bottom: 0; flex: 1; }
 .modal-actions { display: flex; justify-content: space-between; align-items: center; gap: .8rem; margin-top: .4rem; }
+.toggle-chip { width: 100%; padding: .55rem .75rem; border-radius: 9px; cursor: pointer; }
+.btn-update-ready { border-color: var(--green) !important; color: var(--green) !important; background: rgba(52,211,153,.12) !important; }
+html[data-theme="light"] {
+  --bg: #f4f7fb; --panel: #ffffff; --elev: #eef2f7; --border: #d5dde8;
+  --ink: #0f172a; --muted: #475569; --blue: #0284c7; --amber: #d97706; --green: #059669; --red: #dc2626;
+}
+html[data-theme="light"] body {
+  background: radial-gradient(circle at 15% -10%, rgba(2,132,199,.08), transparent 42%),
+              radial-gradient(circle at 85% 0%, rgba(217,119,6,.05), transparent 38%), var(--bg);
+}
+html[data-theme="light"] .topbar { background: rgba(255,255,255,.88); }
+html[data-theme="light"] .panel { box-shadow: 0 8px 24px rgba(15,23,42,.06); }
+html[data-theme="light"] .modal { background: rgba(15,23,42,.42); }
 @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }

@@ -384,13 +384,16 @@ namespace GanitFlowLauncher
                 Program.Log("Phase 2: NeedsFirstTimeSetup");
                 if (NeedsFirstTimeSetup())
                 {
-                    Program.Log("Running visible Setup_and_Run.bat --setup-only");
-                    RunOnUi(() => _splash.Hide());
-                    bool setupOk = RunVisibleSetupOnly();
+                    Program.Log("Running silent Setup_and_Run.bat --setup-only");
+                    _splash.SetStatus(IsSkipOllamaEnabled()
+                        ? "Installing Python & Manim runtime silently (Cloud-Only mode)..."
+                        : "Installing Python, Manim & Ollama silently (first run only)...");
+                    bool setupOk = RunSilentSetupOnly();
                     if (!setupOk)
                     {
                         RunOnUi(() =>
                         {
+                            _splash.Hide();
                             MessageBox.Show(
                                 "ganitFlow first-time setup did not complete.\nPlease check your internet connection and retry.",
                                 "ganitFlow Setup",
@@ -401,7 +404,6 @@ namespace GanitFlowLauncher
                         ShutdownAndExit();
                         return;
                     }
-                    RunOnUi(() => _splash.Show());
                 }
                 else
                 {
@@ -448,11 +450,39 @@ namespace GanitFlowLauncher
             }
         }
 
+        private bool IsSkipOllamaEnabled()
+        {
+            try
+            {
+                string profPath = Path.Combine(_workDir, ".ganitflow_profile");
+                if (File.Exists(profPath))
+                {
+                    string prof = File.ReadAllText(profPath).Trim();
+                    if (string.Equals(prof, "cloud", StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                string envPath = Path.Combine(_workDir, ".env");
+                if (File.Exists(envPath))
+                {
+                    foreach (string raw in File.ReadAllLines(envPath))
+                    {
+                        string line = raw.Trim();
+                        if (line.StartsWith("#") || !line.Contains("=")) continue;
+                        if (Regex.IsMatch(line, @"^GANITFLOW_SKIP_OLLAMA\s*=\s*(1|true|yes)\s*$", RegexOptions.IgnoreCase)) return true;
+                        if (Regex.IsMatch(line, @"^AI_BACKEND\s*=\s*hf\s*$", RegexOptions.IgnoreCase)) return true;
+                    }
+                }
+            }
+            catch { }
+            return false;
+        }
+
         private bool NeedsFirstTimeSetup()
         {
             string pyw = Path.Combine(_workDir, ".venv", "Scripts", "pythonw.exe");
             string desktopPy = Path.Combine(_workDir, "app", "desktop.py");
             if (!File.Exists(pyw) || !File.Exists(desktopPy)) return true;
+
+            if (IsSkipOllamaEnabled()) return false;
 
             string ollama = FindOllamaExe();
             if (string.IsNullOrEmpty(ollama)) return true;
@@ -465,7 +495,7 @@ namespace GanitFlowLauncher
             return false;
         }
 
-        private bool RunVisibleSetupOnly()
+        private bool RunSilentSetupOnly()
         {
             string bat = Path.Combine(_workDir, "Setup_and_Run.bat");
             if (!File.Exists(bat)) return false;
@@ -474,8 +504,14 @@ namespace GanitFlowLauncher
                 FileName = "cmd.exe",
                 Arguments = string.Format("/c \"\"{0}\" --setup-only\"", bat),
                 WorkingDirectory = _workDir,
-                UseShellExecute = true
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
             };
+            if (IsSkipOllamaEnabled())
+            {
+                psi.EnvironmentVariables["GANITFLOW_SKIP_OLLAMA"] = "1";
+            }
             using (var proc = Process.Start(psi))
             {
                 if (proc == null) return false;

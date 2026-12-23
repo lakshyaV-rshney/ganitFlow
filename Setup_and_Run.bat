@@ -73,6 +73,15 @@ if not exist ".venv\Scripts\python.exe" (
     )
 )
 
+if exist ".env" (
+    findstr /r /i "^GANITFLOW_SKIP_OLLAMA=1" ".env" >nul && set "GANITFLOW_SKIP_OLLAMA=1"
+    findstr /r /i "^AI_BACKEND=hf" ".env" >nul && set "GANITFLOW_SKIP_OLLAMA=1"
+)
+if "%GANITFLOW_SKIP_OLLAMA%"=="1" (
+    echo [3/4] Cloud-Only mode active - skipping local Ollama installation.
+    goto :after_ollama
+)
+
 set "OLLAMA_EXE=%LOCALAPPDATA%\Programs\Ollama\ollama.exe"
 if not exist "%OLLAMA_EXE%" for /f "delims=" %%i in ('where ollama 2^>nul') do set "OLLAMA_EXE=%%i"
 if not exist "%OLLAMA_EXE%" (
@@ -94,6 +103,7 @@ if exist "%OLLAMA_EXE%" (
         "%OLLAMA_EXE%" pull qwen2.5-coder:3b
     )
 )
+:after_ollama
 
 if "%SETUP_ONLY%"=="1" exit /b 0
 
