@@ -326,7 +326,14 @@ def _apply_window_pin_properties(icon_path: Path) -> None:
         from ctypes.wintypes import DWORD, HWND
 
         user32 = ctypes.windll.user32
-        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+        hwnd = 0
+        for _ in range(40):
+            if _LIFECYCLE.closing:
+                return
+            hwnd = user32.FindWindowW(None, WINDOW_TITLE)
+            if hwnd:
+                break
+            time.sleep(0.1)
         if not hwnd:
             return
 
