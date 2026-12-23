@@ -23,6 +23,7 @@
       <nav class="nav-links">
         <a href="#features">Features</a>
         <a href="#editions">Downloads</a>
+        <a href="#specs">System Specs</a>
         <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener">GitHub</a>
         <button id="site-theme-btn" type="button" class="btn-ghost sm">Light Mode</button>
       </nav>
@@ -109,7 +110,7 @@
               <li>Best math &amp; voice quality</li>
               <li>Auto-rotates API keys</li>
             </ul>
-            <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases/latest" target="_blank" rel="noopener" class="btn-primary full">Full Studio (.exe)</a>
+            <a href="downloads/ganitFlow-Full-Studio.exe" download="ganitFlow-Full-Studio.exe" class="btn-primary full">Full Studio (.exe)</a>
           </article>
 
           <article class="edition-card">
@@ -122,7 +123,7 @@
               <li>Local Ollama Qwen-3B</li>
               <li>Free Edge-TTS fallback</li>
             </ul>
-            <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases/latest" target="_blank" rel="noopener" class="btn-secondary full">Offline Edition (.exe)</a>
+            <a href="downloads/ganitFlow-Offline-Only.exe" download="ganitFlow-Offline-Only.exe" class="btn-secondary full">Offline Edition (.exe)</a>
           </article>
 
           <article class="edition-card">
@@ -135,7 +136,7 @@
               <li>Uses HF Tokens + Gemini</li>
               <li>Smallest disk footprint</li>
             </ul>
-            <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases/latest" target="_blank" rel="noopener" class="btn-secondary full">Cloud Lite (.exe)</a>
+            <a href="downloads/ganitFlow-Cloud-Lite.exe" download="ganitFlow-Cloud-Lite.exe" class="btn-secondary full">Cloud Lite (.exe)</a>
           </article>
 
           <article class="edition-card">
@@ -150,6 +151,38 @@
             </ul>
             <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener" class="btn-secondary full">Fork on GitHub →</a>
           </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="specs" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="eyebrow">System Requirements &amp; Setup Specs</span>
+          <h2>v1.2.0 Runtime Footprint &amp; Hardware Matrix</h2>
+          <p class="sub">Zero-bloat self-bootstrapping into <code>%LOCALAPPDATA%\ganitFlow</code>. Only core runtime modules are fetched.</p>
+        </div>
+        <div class="specs-grid">
+          <div class="spec-box">
+            <h4>Operating System</h4>
+            <p><strong>Windows 10 / 11 (64-bit)</strong></p>
+            <span>Edge WebView2 Runtime (pre-installed on Win 11)</span>
+          </div>
+          <div class="spec-box">
+            <h4>Disk Space</h4>
+            <p><strong>1.8 GB (Cloud Lite) · 4.5 GB (Full / Offline)</strong></p>
+            <span>Includes Python 3.13, Manim, FFmpeg &amp; Qwen-3B</span>
+          </div>
+          <div class="spec-box">
+            <h4>Memory &amp; Compute</h4>
+            <p><strong>8 GB RAM Min · 16 GB Recommended</strong></p>
+            <span>NVIDIA GPU optional (CUDA speeds local Ollama)</span>
+          </div>
+          <div class="spec-box">
+            <h4>First-Run Setup</h4>
+            <p><strong>Silent · ~2–5 Mins (One-Time)</strong></p>
+            <span>Auto-updates in-app via GitHub commit SHA</span>
+          </div>
         </div>
       </div>
     </section>

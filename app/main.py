@@ -25,7 +25,7 @@ from app.pipeline import ETAEstimator, list_lessons, run_lesson_pipeline
 from app.render.audio_engine import SUPPORTED_LANGUAGES
 
 ensure_dirs()
-app = FastAPI(title="ganitFlow — AI Visual STEM Explainer Engine", version="1.0.0")
+app = FastAPI(title="ganitFlow — AI Visual STEM Explainer Engine", version="1.2.0")
 JOBS: Dict[str, Dict[str, Any]] = {}
 
 

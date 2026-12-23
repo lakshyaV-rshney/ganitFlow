@@ -1,6 +1,6 @@
 [project]
 name = "ganitflow"
-version = "1.0.0"
+version = "1.2.0"
 description = "Prompt-grounded open-source AI engine converting textbook topics, PDFs, and photos into verified multi-language Manim STEM explainer videos."
 readme = "README.md"
 license = { text = "MIT" }

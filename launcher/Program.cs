@@ -448,6 +448,34 @@ namespace GanitFlowLauncher
             {
                 try { File.Copy(examplePath, envPath, false); } catch { }
             }
+            string profPath = Path.Combine(_workDir, ".ganitflow_profile");
+#if EDITION_CLOUD
+            try
+            {
+                File.WriteAllText(profPath, "cloud");
+                string txt = File.Exists(envPath) ? File.ReadAllText(envPath) : "";
+                if (!Regex.IsMatch(txt, @"^GANITFLOW_SKIP_OLLAMA\s*=", RegexOptions.Multiline))
+                    txt += Environment.NewLine + "GANITFLOW_SKIP_OLLAMA=1";
+                if (!Regex.IsMatch(txt, @"^AI_BACKEND\s*=", RegexOptions.Multiline))
+                    txt += Environment.NewLine + "AI_BACKEND=hf";
+                File.WriteAllText(envPath, txt.TrimStart('\r', '\n') + Environment.NewLine);
+            }
+            catch { }
+#elif EDITION_OFFLINE
+            try
+            {
+                File.WriteAllText(profPath, "offline");
+                string txt = File.Exists(envPath) ? File.ReadAllText(envPath) : "";
+                if (!Regex.IsMatch(txt, @"^AI_BACKEND\s*=", RegexOptions.Multiline))
+                    txt += Environment.NewLine + "AI_BACKEND=ollama";
+                if (!Regex.IsMatch(txt, @"^TTS_ENGINE\s*=", RegexOptions.Multiline))
+                    txt += Environment.NewLine + "TTS_ENGINE=edge";
+                File.WriteAllText(envPath, txt.TrimStart('\r', '\n') + Environment.NewLine);
+            }
+            catch { }
+#else
+            try { if (!File.Exists(profPath)) File.WriteAllText(profPath, "full"); } catch { }
+#endif
         }
 
         private bool IsSkipOllamaEnabled()
