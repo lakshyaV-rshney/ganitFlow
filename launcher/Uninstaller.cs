@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace GanitFlowUninstaller
@@ -10,6 +12,7 @@ namespace GanitFlowUninstaller
     internal sealed class UninstallForm : Form
     {
         private readonly CheckBox _chkWipeUserData;
+        private readonly ProgressBar _progress;
         private readonly Button _btnUninstall;
         private readonly Button _btnCancel;
         private readonly Label _status;
@@ -59,6 +62,17 @@ namespace GanitFlowUninstaller
                 ForeColor = Color.FromArgb(248, 113, 113)
             };
 
+            _progress = new ProgressBar
+            {
+                Location = new Point(22, 110),
+                Size = new Size(416, 18),
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                Style = ProgressBarStyle.Continuous,
+                Visible = false
+            };
+
             _status = new Label
             {
                 Text = Directory.Exists(_installDir) ? "Ready to uninstall." : "No AppData installation found (will still clean shortcuts).",
@@ -95,78 +109,102 @@ namespace GanitFlowUninstaller
             Controls.Add(title);
             Controls.Add(desc);
             Controls.Add(_chkWipeUserData);
+            Controls.Add(_progress);
             Controls.Add(_status);
             Controls.Add(_btnUninstall);
             Controls.Add(_btnCancel);
         }
 
+        private void SetProgress(int pct, string text)
+        {
+            if (IsDisposed) return;
+            Action act = () =>
+            {
+                _progress.Value = Math.Max(0, Math.Min(100, pct));
+                _status.Text = text;
+            };
+            if (InvokeRequired) BeginInvoke(act);
+            else act();
+        }
+
         private void RunUninstall()
         {
+            bool wipeAll = _chkWipeUserData.Checked;
             _btnUninstall.Enabled = false;
             _btnCancel.Enabled = false;
-            _chkWipeUserData.Enabled = false;
+            _chkWipeUserData.Visible = false;
+            _progress.Value = 5;
+            _progress.Visible = true;
             _status.Text = "Stopping running ganitFlow processes...";
-            Application.DoEvents();
 
-            StopGanitFlowProcesses();
-
-            bool wipeAll = _chkWipeUserData.Checked;
-            if (Directory.Exists(_installDir))
+            Task.Run(() =>
             {
-                _status.Text = "Removing runtime files...";
-                Application.DoEvents();
+                SetProgress(15, "Stopping running ganitFlow processes...");
+                StopGanitFlowProcesses();
 
-                if (wipeAll)
+                if (Directory.Exists(_installDir))
                 {
-                    TryDeleteDirectory(_installDir);
-                }
-                else
-                {
+                    var dirs = new List<string>();
                     foreach (string dir in Directory.GetDirectories(_installDir))
                     {
                         string name = Path.GetFileName(dir);
-                        if (string.Equals(name, "lessons", StringComparison.OrdinalIgnoreCase)) continue;
-                        TryDeleteDirectory(dir);
+                        if (!wipeAll && string.Equals(name, "lessons", StringComparison.OrdinalIgnoreCase)) continue;
+                        dirs.Add(dir);
                     }
+
+                    int totalSteps = Math.Max(1, dirs.Count + 1);
+                    for (int i = 0; i < dirs.Count; i++)
+                    {
+                        string dName = Path.GetFileName(dirs[i]);
+                        int pct = 20 + (int)(60.0 * (i + 1) / totalSteps);
+                        SetProgress(pct, "Removing " + dName + "...");
+                        TryDeleteDirectory(dirs[i]);
+                    }
+
+                    SetProgress(82, "Cleaning remaining runtime files...");
                     foreach (string file in Directory.GetFiles(_installDir))
                     {
                         string name = Path.GetFileName(file);
-                        if (string.Equals(name, ".env", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (!wipeAll && string.Equals(name, ".env", StringComparison.OrdinalIgnoreCase)) continue;
                         try { File.Delete(file); } catch { }
                     }
+
+                    if (wipeAll) TryDeleteDirectory(_installDir);
                 }
-            }
 
-            _status.Text = "Cleaning desktop & Start Menu shortcuts...";
-            Application.DoEvents();
-            RemoveShortcuts();
+                SetProgress(92, "Cleaning desktop & Start Menu shortcuts...");
+                RemoveShortcuts();
 
-            string selfPath = Path.GetFullPath(Application.ExecutablePath);
-            if (selfPath.StartsWith(_installDir, StringComparison.OrdinalIgnoreCase))
-            {
-                try
+                string selfPath = Path.GetFullPath(Application.ExecutablePath);
+                if (selfPath.StartsWith(_installDir, StringComparison.OrdinalIgnoreCase))
                 {
-                    Process.Start(new ProcessStartInfo
+                    try
                     {
-                        FileName = "cmd.exe",
-                        Arguments = string.Format("/c ping 127.0.0.1 -n 2 > nul & del /f /q \"{0}\"", selfPath),
-                        CreateNoWindow = true,
-                        UseShellExecute = false
-                    });
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "cmd.exe",
+                            Arguments = string.Format("/c ping 127.0.0.1 -n 2 > nul & del /f /q \"{0}\"", selfPath),
+                            CreateNoWindow = true,
+                            UseShellExecute = false
+                        });
+                    }
+                    catch { }
                 }
-                catch { }
-            }
 
-            _status.Text = "Uninstall complete.";
-            MessageBox.Show(
-                wipeAll
-                    ? "ganitFlow and all user data have been completely removed."
-                    : "ganitFlow runtime has been removed. Saved lessons and .env were preserved.",
-                "ganitFlow Uninstaller",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information
-            );
-            Close();
+                SetProgress(100, "Uninstall complete.");
+                BeginInvoke((Action)(() =>
+                {
+                    MessageBox.Show(
+                        wipeAll
+                            ? "ganitFlow and all user data have been completely removed."
+                            : "ganitFlow runtime has been removed. Saved lessons and .env were preserved.",
+                        "ganitFlow Uninstaller",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Information
+                    );
+                    Close();
+                }));
+            });
         }
 
         private void StopGanitFlowProcesses()
