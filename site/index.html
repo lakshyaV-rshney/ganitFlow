@@ -51,10 +51,17 @@
           </div>
         </div>
         <div class="hero-card">
-          <div class="code-bar"><span></span><span></span><span></span><em>ganitFlow Studio Demo</em></div>
-          <video class="demo-video" controls preload="metadata" poster="media/intro_card.png">
-            <source src="media/demo.mp4" type="video/mp4" />
-          </video>
+          <div class="code-bar"><span></span><span></span><span></span><em>ganitFlow Studio Pipeline</em></div>
+          <div class="studio-preview">
+            <div class="preview-badge">Zero-Hallucination Math Engine</div>
+            <div class="preview-stages">
+              <div class="p-stage"><span>01</span><strong>Ingest</strong><small>PyMuPDF + RapidOCR</small></div>
+              <div class="p-stage"><span>02</span><strong>Plan</strong><small>4–6 Scene JSON (~90s+)</small></div>
+              <div class="p-stage"><span>03</span><strong>Verify</strong><small>SymPy + AST Dry-Run</small></div>
+              <div class="p-stage"><span>04</span><strong>Voice</strong><small>Gemini / Edge-TTS (-14 LUFS)</small></div>
+              <div class="p-stage"><span>05</span><strong>Render</strong><small>480p / 720p / 1080p MP4</small></div>
+            </div>
+          </div>
           <pre><code>1. Ingest   PyMuPDF + RapidOCR grounding
 2. Plan     4–6 scene pedagogical JSON
 3. Verify   SymPy + AST + Manim dry-run

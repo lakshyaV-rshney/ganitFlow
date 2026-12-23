@@ -49,7 +49,13 @@ html[data-theme="light"] .btn-secondary, html[data-theme="light"] .btn-ghost { b
 .code-bar { display: flex; align-items: center; gap: .4rem; padding: .65rem 1rem; border-bottom: 1px solid var(--border); background: var(--elev); }
 .code-bar span { width: 10px; height: 10px; border-radius: 50%; background: var(--border); }
 .code-bar em { margin-left: auto; font-style: normal; font-family: "JetBrains Mono", monospace; font-size: .75rem; color: var(--muted); }
-.demo-video { width: 100%; display: block; background: #000; border-bottom: 1px solid var(--border); aspect-ratio: 16 / 9; }
+.studio-preview { padding: 1.15rem 1.25rem; border-bottom: 1px solid var(--border); background: radial-gradient(circle at 80% 10%, rgba(56,189,248,.12), transparent 55%), var(--elev); }
+.preview-badge { display: inline-block; font-family: "JetBrains Mono", monospace; font-size: .72rem; color: var(--mint); margin-bottom: .75rem; }
+.preview-stages { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
+.p-stage { background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: .55rem .5rem; display: flex; flex-direction: column; gap: .15rem; }
+.p-stage span { font-family: "JetBrains Mono", monospace; font-size: .68rem; color: var(--blue); }
+.p-stage strong { font-size: .78rem; color: var(--ink); }
+.p-stage small { font-size: .68rem; color: var(--muted); line-height: 1.25; }
 .hero-card pre { margin: 0; padding: 1rem 1.25rem; font-family: "JetBrains Mono", monospace; font-size: .8rem; color: var(--blue); overflow-x: auto; line-height: 1.65; }
 .section { padding: 3.5rem 0; }
 .section.alt { background: rgba(127,127,127,.03); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
