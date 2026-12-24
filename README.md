@@ -1,9 +1,13 @@
 # ganitFlow: Textbook-Grounded Open-Source AI to Verified STEM Visual Explainers
 
+[![Live Website](https://img.shields.io/badge/Website-ganitflow.vercel.app-0284c7?logo=vercel&logoColor=white)](https://ganitflow.vercel.app/)
+[![Docs & Changelog](https://img.shields.io/badge/Docs-Release_History-34d399)](https://ganitflow.vercel.app/docs)
 [![Python 3.12-3.14](https://img.shields.io/badge/Python-3.12%E2%80%933.14-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Manim](https://img.shields.io/badge/Animation-Manim_Community-1E88E5)](https://www.manim.community/)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+**v1.2.0** — [Live Website & Installers](https://ganitflow.vercel.app/) • [Docs & Release History](https://ganitflow.vercel.app/docs) • [GitHub Releases](https://github.com/lakshyaV-rshney/ganitFlow/releases) • [Developer Portfolio](https://lakshyavarshney.vercel.app/)
 
 **ganitFlow** converts pasted STEM topics, textbook PDFs, and whiteboard/book photographs into verified, synchronized, multi-language animated video explainers. Designed around prompt-grounded local inference, automated verification/repair, and offline-first low-bandwidth playback for classrooms and budget mobile devices.
 
@@ -136,4 +140,14 @@ Open `http://127.0.0.1:8000`. Note that LaTeX equation rendering (`MathTex`) req
 .venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Developed and maintained by **Lakshya Varshney** ([GitHub](https://github.com/lakshyaV-rshney)).
+## Release History
+
+Full major/minor changelog and architecture reference live at [ganitflow.vercel.app/docs](https://ganitflow.vercel.app/docs):
+
+- **v1.2.0:** 3 Windows editions (`Full Studio`, `100% Offline`, `Cloud Lite`) + uninstaller, `ganitflow.vercel.app` showcase, 90s/150s lesson depth, in-app Light/Dark theme & auto-update, taskbar icon/AppUserModelID fixes.
+- **v1.1.0:** Modernized Studio UI (Theater Mode, stage progress, Hold-to-Delete, MP4/VTT/SRT export), 11 composable 2D/3D Manim primitives, GTX regional translation parity (`HI`/`MR`/`TA`), zero-flash Windows execution.
+- **v1.0.0:** Initial local-first engine (`PyMuPDF` + `RapidOCR`, Ollama `qwen2.5-coder:3b`, AST + Manim dry-run repair, `-14 LUFS` 4-language TTS, offline PWA + C# WebView2 launcher).
+
+---
+
+Developed and maintained by **Lakshya Varshney** ([Portfolio](https://lakshyavarshney.vercel.app/) • [GitHub](https://github.com/lakshyaV-rshney) • [Aakh](https://lakshyav-rshney.github.io/aakh/)).
