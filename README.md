@@ -7,7 +7,7 @@
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**v1.2.0** — [Live Website & Installers](https://ganitflow.vercel.app/) • [Docs & Release History](https://ganitflow.vercel.app/docs) • [GitHub Releases](https://github.com/lakshyaV-rshney/ganitFlow/releases) • [Developer Portfolio](https://lakshyavarshney.vercel.app/)
+**v1.2.1** — [Live Website & Installers](https://ganitflow.vercel.app/) • [Docs & Release History](https://ganitflow.vercel.app/docs) • [GitHub Releases](https://github.com/lakshyaV-rshney/ganitFlow/releases) • [Developer Portfolio](https://lakshyavarshney.vercel.app/)
 
 **ganitFlow** converts pasted STEM topics, textbook PDFs, and whiteboard/book photographs into verified, synchronized, multi-language animated video explainers. Designed around prompt-grounded local inference, automated verification/repair, and offline-first low-bandwidth playback for classrooms and budget mobile devices.
 
@@ -95,7 +95,16 @@ Run `ganitFlow.exe` directly (either inside the repository folder or standalone 
 - Bootstraps `uv`, Python `3.13` `.venv`, `Ollama`, and `qwen2.5-coder:3b` on first run.
 - Launches an isolated Edge WebView2 desktop window with an animated loading screen, provides a Windows system tray menu, focuses the existing window on duplicate clicks without popups, and exits completely (stopping its local FastAPI server) when you click `X`.
 
-### Option B: Manual Setup (Cross-Platform via `uv` or `pip`)
+### Option B: Linux One-Line Installer (`ganitFlow-linux.sh`)
+
+```bash
+curl -fsSL https://ganitflow.vercel.app/downloads/ganitFlow-linux.sh -o ganitFlow-linux.sh
+bash ganitFlow-linux.sh   # Interactive menu: Full / Offline / Cloud / Uninstall
+```
+
+Verify any Windows or Linux binary against `site/downloads/SHA256SUMS.txt`.
+
+### Option C: Manual Setup (Cross-Platform via `uv` or `pip`)
 
 > Note: Python **3.12–3.14** is required (`onnxruntime` used by `rapidocr-onnxruntime` publishes wheels up to Python 3.14).
 
@@ -144,6 +153,7 @@ Open `http://127.0.0.1:8000`. Note that LaTeX equation rendering (`MathTex`) req
 
 Full major/minor changelog and architecture reference live at [ganitflow.vercel.app/docs](https://ganitflow.vercel.app/docs):
 
+- **v1.2.1:** Cross-distro Linux installer (`ganitFlow-linux.sh`, `.tar.gz`), `SHA256SUMS.txt` + GitHub Actions build attestation, Windows PE `AssemblyInfo` metadata (`1.2.1.0`), and procedural menus on both the website and Studio UI.
 - **v1.2.0:** 3 Windows editions (`Full Studio`, `100% Offline`, `Cloud Lite`) + uninstaller, `ganitflow.vercel.app` showcase, 90s/150s lesson depth, in-app Light/Dark theme & auto-update, taskbar icon/AppUserModelID fixes.
 - **v1.1.0:** Modernized Studio UI (Theater Mode, stage progress, Hold-to-Delete, MP4/VTT/SRT export), 11 composable 2D/3D Manim primitives, GTX regional translation parity (`HI`/`MR`/`TA`), zero-flash Windows execution.
 - **v1.0.0:** Initial local-first engine (`PyMuPDF` + `RapidOCR`, Ollama `qwen2.5-coder:3b`, AST + Manim dry-run repair, `-14 LUFS` 4-language TTS, offline PWA + C# WebView2 launcher).

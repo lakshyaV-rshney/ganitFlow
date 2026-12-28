@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ganitFlow Docs &amp; Release History — v1.2.0, v1.1.0, v1.0.0</title>
-  <meta name="description" content="Official ganitFlow documentation, architecture reference, and full version changelog covering v1.2.0, v1.1.0, and v1.0.0." />
+  <title>ganitFlow Docs &amp; Release History — v1.2.1, v1.2.0, v1.1.0, v1.0.0</title>
+  <meta name="description" content="Official ganitFlow documentation, architecture reference, and full version changelog covering v1.2.1, v1.2.0, v1.1.0, and v1.0.0." />
   <meta name="keywords" content="ganitFlow documentation, ganitFlow changelog, v1.2.0, v1.1.0, v1.0.0, Manim explainer architecture, local AI STEM" />
   <meta name="author" content="Lakshya Varshney" />
   <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
@@ -120,7 +120,8 @@
     <aside class="docs-sidebar" aria-label="Documentation Navigation">
       <h4>On This Page</h4>
       <a href="#pipeline">5-Stage Pipeline</a>
-      <a href="#v1-2-0">v1.2.0 (Latest)</a>
+      <a href="#v1-2-1">v1.2.1 (Latest)</a>
+      <a href="#v1-2-0">v1.2.0</a>
       <a href="#v1-1-0">v1.1.0</a>
       <a href="#v1-0-0">v1.0.0 (Initial)</a>
       <h4 style="margin-top:1.1rem">Related</h4>
@@ -141,11 +142,32 @@
 [5. Render &amp; Studio UI]  Parallel Manim workers (11 2D/3D primitives) -> MP4 + VTT/SRT + PWA</code></pre>
       </section>
 
-      <article id="v1-2-0" class="release-card latest">
+      <article id="v1-2-1" class="release-card latest">
+        <div class="release-head">
+          <div class="release-title">
+            <h2>v1.2.1</h2>
+            <span class="ver-badge">Latest Release · Linux Edition, Verified Checksums &amp; Procedural UI</span>
+          </div>
+          <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases" target="_blank" rel="noopener" class="btn-secondary sm">Releases →</a>
+        </div>
+        <h3>Major Changes</h3>
+        <ul>
+          <li><strong>Cross-Distro Linux Edition:</strong> Added <code>ganitFlow-linux.sh</code> and <code>ganitFlow-linux-v1.2.1.tar.gz</code> with interactive menu setup (<code>--full</code>, <code>--offline</code>, <code>--cloud</code>, <code>--uninstall</code>), <code>uv</code> Python 3.13 bootstrap, and native <code>.desktop</code> launcher.</li>
+          <li><strong>Cryptographic Release Verification:</strong> Added <code>SHA256SUMS.txt</code> across all Windows &amp; Linux deliverables and GitHub Actions build provenance attestation (<code>.github/workflows/release.yml</code>).</li>
+          <li><strong>Procedural Disclosure UI:</strong> Streamlined the web download flow (OS switcher + expandable editions/checksums menu) and tucked Studio Depth, Resolution, AI Engine, and Voice controls into an <code>Advanced Studio Options</code> drawer.</li>
+        </ul>
+        <h3>Minor Changes &amp; Fixes</h3>
+        <ul>
+          <li>Embedded Windows PE <code>AssemblyInfo</code> metadata (Author: <code>Lakshya Varshney</code>, Product: <code>ganitFlow</code>, MIT Copyright, version <code>1.2.1.0</code>) across all 5 Windows binaries.</li>
+          <li>Fixed <code>VideoObject</code> JSON-LD <code>uploadDate</code> ISO-8601 timezone formatting for Google Search Console.</li>
+        </ul>
+      </article>
+
+      <article id="v1-2-0" class="release-card">
         <div class="release-head">
           <div class="release-title">
             <h2>v1.2.0</h2>
-            <span class="ver-badge">Latest Release · Desktop Editions &amp; Web Studio</span>
+            <span class="ver-badge">Desktop Editions &amp; Web Studio</span>
           </div>
           <a href="https://github.com/lakshyaV-rshney/ganitFlow/releases/tag/v1.2.0" target="_blank" rel="noopener" class="btn-secondary sm">GitHub Tag →</a>
         </div>

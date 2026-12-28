@@ -1,0 +1,38 @@
+name: Release Artifacts & Attestation
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  package-linux-and-checksums:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Package Linux archive and verify Windows EXEs
+        run: |
+          mkdir -p dist/linux dist/windows
+          cp launcher/linux/ganitFlow-linux.sh dist/linux/
+          tar -czf dist/linux/ganitFlow-linux-${GITHUB_REF_NAME:-v1.2.1}.tar.gz \
+            -C launcher/linux ganitFlow-linux.sh \
+            -C ../../app/static favicon.svg
+          cp site/downloads/*.exe dist/windows/ || true
+          (cd dist && sha256sum windows/*.exe linux/* > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/linux/*
+            dist/windows/*
+            dist/SHA256SUMS.txt

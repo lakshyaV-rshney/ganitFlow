@@ -44,8 +44,8 @@
         "@type": "SoftwareApplication",
         "name": "ganitFlow",
         "applicationCategory": "EducationalApplication",
-        "operatingSystem": "Windows 10, Windows 11",
-        "softwareVersion": "1.2.0",
+        "operatingSystem": "Windows 10, Windows 11, Linux",
+        "softwareVersion": "1.2.1",
         "license": "https://opensource.org/licenses/MIT",
         "url": "https://ganitflow.vercel.app/",
         "downloadUrl": "https://ganitflow.vercel.app/downloads/ganitFlow-Full-Studio.exe",
@@ -104,7 +104,7 @@
     <section class="hero">
       <div class="container hero-grid">
         <div class="hero-copy">
-          <div class="pill">Open-Source MIT · Windows Desktop &amp; Offline Studio</div>
+          <div class="pill">Open-Source MIT · v1.2.1 · Windows &amp; Linux</div>
           <h1>Verified Manim STEM Videos. Zero Hallucinated Math.</h1>
           <p class="lead">
             Drop a textbook PDF, whiteboard photo, or theorem prompt. ganitFlow grounds every formula,
@@ -165,62 +165,106 @@
     <section id="editions" class="section alt">
       <div class="container">
         <div class="section-head">
-          <span class="eyebrow">4 Editions</span>
-          <h2>Pick the Build That Fits Your Machine</h2>
-          <p class="sub">All desktop builds include the native WebView2 studio, Manim verifier, and in-app auto-updater.</p>
+          <span class="eyebrow">v1.2.1 Downloads</span>
+          <h2>One-Click Setup for Your Machine</h2>
+          <p class="sub">Start with the Recommended installer below—advanced editions, Linux archive, and SHA-256 checksums are tucked neatly inside the menu.</p>
         </div>
-        <div class="grid-4">
-          <article class="edition-card featured">
-            <span class="tag">Recommended</span>
-            <h3>1. Full Studio</h3>
-            <p class="stack">HF + Ollama + Gemini + MS Edge</p>
-            <p>Hybrid power: Hugging Face Qwen-32B cloud planning with local Ollama 3B offline fallback, plus Gemini TTS and free Edge-TTS.</p>
-            <ul>
-              <li>Works online &amp; offline</li>
-              <li>Best math &amp; voice quality</li>
-              <li>Auto-rotates API keys</li>
-            </ul>
-            <a href="downloads/ganitFlow-Full-Studio.exe" download="ganitFlow-Full-Studio.exe" class="btn-primary full">Full Studio (.exe)</a>
+
+        <div class="os-tabs" role="tablist" aria-label="Choose Operating System">
+          <button type="button" class="os-tab active" data-os="windows" role="tab" aria-selected="true">Windows (10 / 11)</button>
+          <button type="button" class="os-tab" data-os="linux" role="tab" aria-selected="false">Linux (Ubuntu / Fedora / Arch)</button>
+        </div>
+
+        <div id="os-panel-windows" class="os-panel">
+          <article class="edition-card featured primary-download">
+            <div>
+              <span class="tag">Recommended · Windows</span>
+              <h3>ganitFlow Full Studio (v1.2.1)</h3>
+              <p class="stack">Hybrid Cloud + Local Ollama · Native Edge WebView2 Desktop</p>
+              <p>Best balance of math accuracy and zero-terminal setup: uses Hugging Face Qwen-32B online with automatic local Ollama 3B offline fallback, plus Gemini TTS and free Edge-TTS.</p>
+            </div>
+            <div class="primary-actions">
+              <a href="downloads/ganitFlow-Full-Studio.exe" download="ganitFlow-Full-Studio.exe" class="btn-primary">Download Full Studio (.exe)</a>
+              <span class="micro-note">Author: Lakshya Varshney · v1.2.1.0 · Auto-updates in-app</span>
+            </div>
           </article>
 
-          <article class="edition-card">
-            <span class="tag">Air-Gapped</span>
-            <h3>2. 100% Offline</h3>
-            <p class="stack">Ollama + MS Edge Only</p>
-            <p>Zero cloud API keys required. Ideal for privacy-first labs, classrooms, and offline study setups.</p>
-            <ul>
-              <li>Zero API keys needed</li>
-              <li>Local Ollama Qwen-3B</li>
-              <li>Free Edge-TTS fallback</li>
-            </ul>
-            <a href="downloads/ganitFlow-Offline-Only.exe" download="ganitFlow-Offline-Only.exe" class="btn-secondary full">Offline Edition (.exe)</a>
+          <details class="more-menu">
+            <summary>More Windows Editions, Uninstaller &amp; SHA-256 Verification</summary>
+            <div class="grid-3 menu-grid">
+              <article class="edition-card">
+                <span class="tag">Air-Gapped</span>
+                <h3>100% Offline Edition</h3>
+                <p class="stack">Ollama + MS Edge Only</p>
+                <p>Zero cloud API keys required. Ideal for privacy-first labs, classrooms, and offline study setups.</p>
+                <a href="downloads/ganitFlow-Offline-Only.exe" download="ganitFlow-Offline-Only.exe" class="btn-secondary full">Offline Edition (.exe)</a>
+              </article>
+
+              <article class="edition-card">
+                <span class="tag">Zero GPU</span>
+                <h3>Cloud Lite</h3>
+                <p class="stack">HF + Gemini API Only</p>
+                <p>Skips local Ollama completely—no 2 GB model download and no GPU/VRAM needed. Runs on any thin laptop.</p>
+                <a href="downloads/ganitFlow-Cloud-Lite.exe" download="ganitFlow-Cloud-Lite.exe" class="btn-secondary full">Cloud Lite (.exe)</a>
+              </article>
+
+              <article class="edition-card">
+                <span class="tag">Maintenance &amp; Trust</span>
+                <h3>Uninstaller &amp; Checksums</h3>
+                <p class="stack">Clean Removal · SHA-256</p>
+                <p>Remove all runtime files cleanly or verify your installer hash against the official manifest.</p>
+                <div class="stack-btns">
+                  <a href="downloads/ganitFlow-Uninstall.exe" download="ganitFlow-Uninstall.exe" class="btn-secondary full">Uninstaller (.exe)</a>
+                  <a href="downloads/SHA256SUMS.txt" target="_blank" rel="noopener" class="btn-ghost full">View SHA256SUMS.txt</a>
+                </div>
+              </article>
+            </div>
+          </details>
+        </div>
+
+        <div id="os-panel-linux" class="os-panel hidden">
+          <article class="edition-card featured primary-download">
+            <div>
+              <span class="tag">Recommended · Linux</span>
+              <h3>ganitFlow Linux Installer (v1.2.1)</h3>
+              <p class="stack">Cross-Distro Bash + uv + Desktop Launcher + SHA-256 Verified</p>
+              <p>Installs into <code>~/.local/share/ganitFlow</code> with an interactive menu (Full Studio, 100% Offline, Cloud Lite, or Uninstall) and adds a desktop launcher.</p>
+              <pre class="cli-snippet"><code>curl -fsSL https://ganitflow.vercel.app/downloads/ganitFlow-linux.sh -o ganitFlow-linux.sh &amp;&amp; bash ganitFlow-linux.sh</code></pre>
+            </div>
+            <div class="primary-actions">
+              <a href="downloads/ganitFlow-linux.sh" download="ganitFlow-linux.sh" class="btn-primary">Download ganitFlow-linux.sh</a>
+              <span class="micro-note">Supports Ubuntu, Fedora, Arch · Non-interactive flags: --full / --offline / --cloud</span>
+            </div>
           </article>
 
-          <article class="edition-card">
-            <span class="tag">Zero GPU</span>
-            <h3>3. Cloud Lite</h3>
-            <p class="stack">HF + Gemini API Only</p>
-            <p>Skips local Ollama completely—no 2 GB model download and no GPU/VRAM needed. Runs smoothly on any thin laptop.</p>
-            <ul>
-              <li>Skips Ollama install</li>
-              <li>Uses HF Tokens + Gemini</li>
-              <li>Smallest disk footprint</li>
-            </ul>
-            <a href="downloads/ganitFlow-Cloud-Lite.exe" download="ganitFlow-Cloud-Lite.exe" class="btn-secondary full">Cloud Lite (.exe)</a>
-          </article>
+          <details class="more-menu">
+            <summary>Linux Archive (.tar.gz), Source &amp; SHA-256 Checksums</summary>
+            <div class="grid-3 menu-grid">
+              <article class="edition-card">
+                <span class="tag">Bundle</span>
+                <h3>Linux Tarball (.tar.gz)</h3>
+                <p class="stack">Installer + SVG App Icon</p>
+                <p>Packaged archive for offline transfer or GitHub Release attestation verification.</p>
+                <a href="downloads/ganitFlow-linux-v1.2.1.tar.gz" download="ganitFlow-linux-v1.2.1.tar.gz" class="btn-secondary full">Download .tar.gz</a>
+              </article>
 
-          <article class="edition-card">
-            <span class="tag">Developers</span>
-            <h3>4. Fork &amp; Customize</h3>
-            <p class="stack">MIT Open-Source Repo</p>
-            <p>Clone the full Python + FastAPI + C# WebView2 source, add custom Manim helpers, or wire your own LLM endpoints.</p>
-            <ul>
-              <li>Full Python &amp; C# source</li>
-              <li>Custom Manim templates</li>
-              <li>PRs &amp; forks welcome</li>
-            </ul>
-            <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener" class="btn-secondary full">Fork on GitHub →</a>
-          </article>
+              <article class="edition-card">
+                <span class="tag">Authenticity</span>
+                <h3>SHA-256 Checksums</h3>
+                <p class="stack">sha256sum -c SHA256SUMS.txt</p>
+                <p>Verify every Windows and Linux release artifact before running.</p>
+                <a href="downloads/SHA256SUMS.txt" target="_blank" rel="noopener" class="btn-secondary full">View SHA256SUMS.txt</a>
+              </article>
+
+              <article class="edition-card">
+                <span class="tag">Developers</span>
+                <h3>Fork &amp; Customize</h3>
+                <p class="stack">MIT Open-Source Repo</p>
+                <p>Clone the Python + FastAPI + Manim source and wire custom templates or endpoints.</p>
+                <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener" class="btn-secondary full">Fork on GitHub →</a>
+              </article>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -229,31 +273,34 @@
       <div class="container">
         <div class="section-head">
           <span class="eyebrow">System Requirements &amp; Setup Specs</span>
-          <h2>v1.2.0 Runtime Footprint &amp; Hardware Matrix</h2>
-          <p class="sub">Zero-bloat self-bootstrapping into <code>%LOCALAPPDATA%\ganitFlow</code>. Only core runtime modules are fetched.</p>
+          <h2>v1.2.1 Runtime Footprint &amp; Hardware Matrix</h2>
+          <p class="sub">Zero-bloat self-bootstrapping into <code>%LOCALAPPDATA%\ganitFlow</code> (Windows) or <code>~/.local/share/ganitFlow</code> (Linux).</p>
         </div>
-        <div class="specs-grid">
-          <div class="spec-box">
-            <h4>Operating System</h4>
-            <p><strong>Windows 10 / 11 (64-bit)</strong></p>
-            <span>Edge WebView2 Runtime (pre-installed on Win 11)</span>
+        <details class="more-menu" open>
+          <summary>View Hardware Requirements &amp; First-Run Details</summary>
+          <div class="specs-grid" style="margin-top:1rem">
+            <div class="spec-box">
+              <h4>Operating System</h4>
+              <p><strong>Windows 10 / 11 · Linux</strong></p>
+              <span>WebView2 on Windows · App-mode Chrome/Chromium on Linux</span>
+            </div>
+            <div class="spec-box">
+              <h4>Disk Space</h4>
+              <p><strong>1.8 GB (Cloud Lite) · 4.5 GB (Full / Offline)</strong></p>
+              <span>Includes Python 3.13, Manim, FFmpeg &amp; Qwen-3B</span>
+            </div>
+            <div class="spec-box">
+              <h4>Memory &amp; Compute</h4>
+              <p><strong>8 GB RAM Min · 16 GB Recommended</strong></p>
+              <span>NVIDIA GPU optional (CUDA speeds local Ollama)</span>
+            </div>
+            <div class="spec-box">
+              <h4>Verification &amp; Docs</h4>
+              <p><strong>v1.2.1 · SHA-256 Verified</strong></p>
+              <span><a href="/docs" style="color:var(--blue)">Read Changelog &amp; Architecture Docs →</a></span>
+            </div>
           </div>
-          <div class="spec-box">
-            <h4>Disk Space</h4>
-            <p><strong>1.8 GB (Cloud Lite) · 4.5 GB (Full / Offline)</strong></p>
-            <span>Includes Python 3.13, Manim, FFmpeg &amp; Qwen-3B</span>
-          </div>
-          <div class="spec-box">
-            <h4>Memory &amp; Compute</h4>
-            <p><strong>8 GB RAM Min · 16 GB Recommended</strong></p>
-            <span>NVIDIA GPU optional (CUDA speeds local Ollama)</span>
-          </div>
-          <div class="spec-box">
-            <h4>First-Run Setup &amp; Removal</h4>
-            <p><strong>Silent · ~2–5 Mins (One-Time)</strong></p>
-            <span>Auto-updates in-app · <a href="downloads/ganitFlow-Uninstall.exe" download="ganitFlow-Uninstall.exe" style="color:var(--blue)">Download Uninstaller (.exe)</a></span>
-          </div>
-        </div>
+        </details>
       </div>
     </section>
   </main>
@@ -274,6 +321,19 @@
     };
     apply(localStorage.getItem("gf_site_theme") || "dark");
     btn.onclick = () => apply(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
+
+    document.querySelectorAll(".os-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const os = tab.getAttribute("data-os");
+        document.querySelectorAll(".os-tab").forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        document.getElementById("os-panel-windows").classList.toggle("hidden", os !== "windows");
+        document.getElementById("os-panel-linux").classList.toggle("hidden", os !== "linux");
+      });
+    });
   </script>
 </body>
 </html>

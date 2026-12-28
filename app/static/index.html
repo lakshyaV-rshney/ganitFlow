@@ -73,45 +73,6 @@
           </div>
         </div>
 
-        <div class="grid-2">
-          <div class="field">
-            <label>Explanation Depth</label>
-            <input id="depth" name="depth" type="hidden" value="simple" />
-            <div class="seg-group" data-target="depth">
-              <button type="button" class="seg-btn active" data-val="simple">Simple · ~90s</button>
-              <button type="button" class="seg-btn" data-val="deep">Deep · ~150s</button>
-            </div>
-          </div>
-          <div class="field">
-            <label>Delivery Profile</label>
-            <input id="quality" name="quality" type="hidden" value="low" />
-            <div class="seg-group" data-target="quality">
-              <button type="button" class="seg-btn active" data-val="low">480p</button>
-              <button type="button" class="seg-btn" data-val="medium">720p</button>
-              <button type="button" class="seg-btn" data-val="high">1080p</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="grid-2">
-          <div class="field">
-            <label for="ai-backend">Open-Source AI Engine</label>
-            <select id="ai-backend" name="ai_backend">
-              <option value="auto" selected>Auto (Local Ollama -&gt; Cloud)</option>
-              <option value="ollama">Local Ollama (Qwen2.5-Coder-3B)</option>
-              <option value="hf">Hugging Face API (Qwen2.5-Coder-32B)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="tts-engine">Voice Narration</label>
-            <select id="tts-engine" name="tts_engine">
-              <option value="auto" selected>Auto (Gemini TTS -&gt; Edge-TTS)</option>
-              <option value="gemini">Gemini 2.5 Flash TTS</option>
-              <option value="edge">Microsoft Edge-TTS (Zero-Key)</option>
-            </select>
-          </div>
-        </div>
-
         <div class="field">
           <label>Output Languages (Generate Only Selected)</label>
           <div id="lang-chips" class="lang-chips">
@@ -121,6 +82,53 @@
             <label class="chip"><input type="checkbox" name="languages" value="ta" /><span>Tamil (தமிழ்)</span></label>
           </div>
         </div>
+
+        <details class="advanced-drawer">
+          <summary>
+            <span>Advanced Studio Options</span>
+            <span class="adv-hint">Simple · 480p · Auto AI &amp; Voice</span>
+          </summary>
+          <div class="advanced-body">
+            <div class="grid-2">
+              <div class="field">
+                <label>Explanation Depth</label>
+                <input id="depth" name="depth" type="hidden" value="simple" />
+                <div class="seg-group" data-target="depth">
+                  <button type="button" class="seg-btn active" data-val="simple">Simple · ~90s</button>
+                  <button type="button" class="seg-btn" data-val="deep">Deep · ~150s</button>
+                </div>
+              </div>
+              <div class="field">
+                <label>Delivery Profile</label>
+                <input id="quality" name="quality" type="hidden" value="low" />
+                <div class="seg-group" data-target="quality">
+                  <button type="button" class="seg-btn active" data-val="low">480p</button>
+                  <button type="button" class="seg-btn" data-val="medium">720p</button>
+                  <button type="button" class="seg-btn" data-val="high">1080p</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label for="ai-backend">Open-Source AI Engine</label>
+                <select id="ai-backend" name="ai_backend">
+                  <option value="auto" selected>Auto (Local Ollama -&gt; Cloud)</option>
+                  <option value="ollama">Local Ollama (Qwen2.5-Coder-3B)</option>
+                  <option value="hf">Hugging Face API (Qwen2.5-Coder-32B)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="tts-engine">Voice Narration</label>
+                <select id="tts-engine" name="tts_engine">
+                  <option value="auto" selected>Auto (Gemini TTS -&gt; Edge-TTS)</option>
+                  <option value="gemini">Gemini 2.5 Flash TTS</option>
+                  <option value="edge">Microsoft Edge-TTS (Zero-Key)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </details>
 
         <button id="submit-btn" type="submit" class="primary full">Generate Clean Verified Explainer</button>
       </form>
