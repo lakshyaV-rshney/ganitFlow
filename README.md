@@ -158,3 +158,9 @@ Full major/minor changelog and architecture reference live at [ganitflow.vercel.
 ---
 
 Developed and maintained by **Lakshya Varshney** ([Portfolio](https://lakshyavarshney.vercel.app/) • [GitHub](https://github.com/lakshyaV-rshney) • [Aakh](https://lakshyav-rshney.github.io/aakh/)).
+
+---
+
+### Quick Share
+
+![Scan to open ganitFlow](QR.png)
