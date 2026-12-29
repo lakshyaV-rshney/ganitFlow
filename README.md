@@ -104,29 +104,26 @@ bash ganitFlow-linux.sh   # Interactive menu: Full / Offline / Cloud / Uninstall
 
 Verify any Windows or Linux binary against `site/downloads/SHA256SUMS.txt`.
 
-### Option C: Manual Setup (Cross-Platform via `uv` or `pip`)
+### Option C: Copy-Paste Terminal Setup (Windows PowerShell & Linux Bash)
 
 > Note: Python **3.12–3.14** is required (`onnxruntime` used by `rapidocr-onnxruntime` publishes wheels up to Python 3.14).
 
+**Windows (PowerShell):**
 ```powershell
-# 1. Clone and enter repository
-git clone https://github.com/lakshyaV-rshney/ganitFlow.git
-cd ganitFlow
-
-# 2. Create isolated Python 3.13 environment and install dependencies
-uv venv --python 3.13 .venv
+git clone https://github.com/lakshyaV-rshney/ganitFlow.git; cd ganitFlow
+winget install --id astral-sh.uv -e; uv venv --python 3.13 .venv
 uv pip install --python .venv\Scripts\python.exe -r requirements.txt
-# (Or with standard Python 3.12-3.14 pip: pip install -r requirements.txt)
-
-# 3. Install & start local open-source model via Ollama (free, offline)
-ollama pull qwen2.5-coder:3b
-ollama serve
-
-# 4. Optional: configure local .env for Gemini TTS keys or Hugging Face API
-copy .env.example .env
-
-# 5. Launch ganitFlow Studio + Offline PWA
+ollama pull qwen2.5-coder:3b; copy .env.example .env
 .venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+```
+
+**Linux (Ubuntu / Debian / Arch / Fedora Bash):**
+```bash
+git clone https://github.com/lakshyaV-rshney/ganitFlow.git && cd ganitFlow
+curl -LsSf https://astral.sh/uv/install.sh | sh && uv venv --python 3.13 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+ollama pull qwen2.5-coder:3b && cp .env.example .env
+.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open `http://127.0.0.1:8000`. Note that LaTeX equation rendering (`MathTex`) requires a TeX distribution such as MiKTeX or TeX Live on the host; when unavailable, `safe_mathtex()` falls back automatically to crisp text rendering. `ffmpeg` resolves from system `PATH` or the bundled `imageio-ffmpeg` wheel.
