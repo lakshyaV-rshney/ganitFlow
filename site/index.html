@@ -321,7 +321,31 @@
     </div>
   </footer>
 
+  <button id="scroll-top-btn" type="button" class="scroll-top-btn" aria-label="Scroll to top" title="Back to top">↑</button>
+
   <script>
+    const stBtn = document.getElementById("scroll-top-btn");
+    let stIdleTimer = null;
+    const triggerJump = () => {
+      if (!stBtn.classList.contains("visible")) return;
+      stBtn.classList.remove("jump");
+      void stBtn.offsetWidth;
+      stBtn.classList.add("jump");
+    };
+    const resetIdleJump = () => {
+      clearInterval(stIdleTimer);
+      stIdleTimer = setInterval(triggerJump, 2000);
+    };
+    const updateScrollBtn = () => {
+      const show = window.scrollY > 220;
+      stBtn.classList.toggle("visible", show);
+      if (!show) stBtn.classList.remove("jump");
+      resetIdleJump();
+    };
+    stBtn.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+    ["scroll", "pointermove", "keydown", "touchstart"].forEach((ev) => window.addEventListener(ev, updateScrollBtn, { passive: true }));
+    updateScrollBtn();
+
     const btnMob = document.getElementById("site-theme-btn");
     const btnDesk = document.getElementById("site-theme-btn-desk");
     const apply = (t) => {
