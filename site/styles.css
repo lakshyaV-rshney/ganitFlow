@@ -12,7 +12,13 @@ body {
   margin: 0; font-family: "Inter", system-ui, sans-serif; color: var(--ink); line-height: 1.6;
   background: radial-gradient(circle at 20% 0%, rgba(56,189,248,.1), transparent 45%), var(--bg);
 }
-.container { max-width: 1180px; margin: 0 auto; padding: 0 1.25rem; }
+.container { max-width: 1180px; margin: 0 auto; padding: 0 1.35rem; }
+.gh-icon { width: 15px; height: 15px; fill: currentColor; flex-shrink: 0; vertical-align: middle; }
+.nav-gh { display: inline-flex; align-items: center; gap: .32rem; }
+/* Release card headers must keep .ver-badge concise (~25-32 chars, matching v1.2.0) so title, badge, and GitHub Tag stay aligned on one row */
+.release-head { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .9rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
+.release-title { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; min-width: 0; }
+.ver-badge { font-family: "JetBrains Mono", monospace; font-size: .74rem; padding: .2rem .6rem; border-radius: 999px; background: var(--elev); border: 1px solid var(--border); color: var(--mint); white-space: nowrap; }
 .nav { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border); background: rgba(17,19,26,.85); backdrop-filter: blur(12px); }
 html[data-theme="light"] .nav { background: rgba(255,255,255,.88); }
 .nav-inner { display: flex; justify-content: space-between; align-items: center; min-height: 62px; padding: .55rem 0; gap: .75rem; flex-wrap: wrap; }
@@ -102,13 +108,15 @@ html[data-theme="light"] .btn-secondary, html[data-theme="light"] .btn-ghost { b
 .desktop-only-btn { display: inline-flex; }
 @media (max-width: 820px) { .primary-download { flex-direction: column; align-items: stretch; } .primary-actions { align-items: stretch; } }
 @media (max-width: 640px) {
-  .container { padding: 0 16px; }
-  .nav-inner { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 0 4px; }
+  .container { padding: 0 20px; }
+  .nav-inner { flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 20px 6px; }
   .nav-top { width: 100%; }
   .mobile-only-btn { display: inline-flex; min-height: 36px; min-width: 36px; padding: 4px 10px; font-size: 1rem; }
   .desktop-only-btn { display: none; }
-  .nav-links { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 4px; font-size: .78rem; border-top: 1px solid var(--border); padding-top: 4px; flex-wrap: nowrap; }
+  .nav-links { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: .76rem; border-top: 1px solid var(--border); padding-top: 4px; flex-wrap: nowrap; }
   .nav-links a { min-height: 40px; padding: 0 2px; display: inline-flex; align-items: center; justify-content: center; text-align: center; white-space: nowrap; }
+  .release-head { flex-wrap: wrap; }
+  .ver-badge { white-space: normal; }
   .pill { font-size: .68rem; white-space: normal; line-height: 1.35; }
   .hero { padding: 2rem 0 2rem; }
   .section { padding: 2.25rem 0; }
