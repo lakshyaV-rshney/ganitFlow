@@ -101,15 +101,16 @@ html[data-theme="light"] .btn-secondary, html[data-theme="light"] .btn-ghost { b
 @media (max-width: 640px) {
   .container { padding: 0 1rem; }
   .nav-inner { flex-direction: column; align-items: flex-start; gap: .5rem; }
-  .nav-links { width: 100%; justify-content: space-between; gap: .55rem; font-size: .84rem; }
+  .nav-links { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; font-size: .84rem; }
+  .nav-links a, .nav-links button { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
   .hero { padding: 2rem 0 2rem; }
   .section { padding: 2.25rem 0; }
   .cta-row { flex-direction: column; }
   .cta-row a { width: 100%; }
   .metrics { gap: 1rem; }
   .os-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  .os-tab { text-align: center; padding: .5rem .6rem; font-size: .82rem; }
-  .btn-primary, .btn-secondary, .btn-ghost { white-space: normal; line-height: 1.3; }
+  .os-tab { text-align: center; padding: .5rem .6rem; font-size: .82rem; min-height: 44px; }
+  .btn-primary, .btn-secondary, .btn-ghost { white-space: normal; line-height: 1.3; min-height: 44px; }
   .code-bar { flex-wrap: wrap; }
   .hero-card pre, .cli-snippet { font-size: .72rem; padding: .75rem; white-space: pre-wrap; word-break: break-word; }
   .footer-inner { flex-direction: column; gap: .4rem; }
