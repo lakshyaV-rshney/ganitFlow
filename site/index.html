@@ -90,7 +90,7 @@
           <img src="favicon.svg" alt="ganitFlow logo" width="30" height="30" class="brand-logo" />
           <span class="brand-name">ganitFlow</span>
         </a>
-        <button id="site-theme-btn" type="button" class="btn-ghost sm mobile-only-btn" aria-label="Toggle Theme">Theme</button>
+        <button id="site-theme-btn" type="button" class="btn-ghost sm mobile-only-btn" aria-label="Toggle Theme">☾</button>
       </div>
       <nav class="nav-links">
         <a href="#features">Features</a>
@@ -98,7 +98,7 @@
         <a href="#specs">Specs</a>
         <a href="/docs">Docs</a>
         <a href="https://github.com/lakshyaV-rshney/ganitFlow" target="_blank" rel="noopener">GitHub</a>
-        <button id="site-theme-btn-desk" type="button" class="btn-ghost sm desktop-only-btn">Light Mode</button>
+        <button id="site-theme-btn-desk" type="button" class="btn-ghost sm desktop-only-btn" aria-label="Toggle Theme" title="Toggle Dark / Light Mode">☾</button>
       </nav>
     </div>
   </header>
@@ -321,9 +321,9 @@
     const apply = (t) => {
       document.documentElement.setAttribute("data-theme", t);
       localStorage.setItem("gf_site_theme", t);
-      const label = t === "light" ? "Dark Mode" : "Light Mode";
-      if (btnMob) btnMob.textContent = t === "light" ? "Dark" : "Light";
-      if (btnDesk) btnDesk.textContent = label;
+      const icon = t === "light" ? "☾" : "☀";
+      if (btnMob) btnMob.textContent = icon;
+      if (btnDesk) btnDesk.textContent = icon;
     };
     apply(localStorage.getItem("gf_site_theme") || "dark");
     const toggle = () => apply(document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light");
