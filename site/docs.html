@@ -40,7 +40,8 @@
     .docs-sidebar h4 { margin: 0 0 .65rem; font-family: "JetBrains Mono", monospace; font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--blue); }
     .docs-sidebar a { display: block; padding: .38rem .5rem; border-radius: 8px; color: var(--muted); text-decoration: none; font-size: .86rem; }
     .docs-sidebar a:hover { color: var(--blue); background: var(--elev); }
-    .docs-content { display: flex; flex-direction: column; gap: 1.5rem; }
+    .docs-content { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
+    .release-card, .arch-card { min-width: 0; }
     .release-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 1.5rem; }
     .release-card.latest { border-color: var(--blue); box-shadow: 0 0 0 1px rgba(56,189,248,.22); }
     .release-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .9rem; padding-bottom: .75rem; border-bottom: 1px solid var(--border); }
